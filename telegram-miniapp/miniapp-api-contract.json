@@ -1,0 +1,109 @@
+{
+  "endpoint": "https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-telegram-bot",
+  "method": "POST",
+  "security": "Verify Telegram WebApp init_data using HMAC-SHA256 with TELEGRAM_BOT_TOKEN on server. Never expose secrets in frontend.",
+  "actions": {
+    "bootstrap": {
+      "request": {
+        "miniapp_action": "bootstrap",
+        "init_data": "<tg.initData>",
+        "lang": "fa|en"
+      },
+      "response": {
+        "ok": true,
+        "profile": {
+          "display_name": "string",
+          "username": "string",
+          "level": 1,
+          "xp_total": 100,
+          "is_vip": false
+        },
+        "streak_days": 3,
+        "daily_claimed": false,
+        "tracks": [
+          {
+            "id": "string",
+            "title": "string",
+            "artist": "string",
+            "duration": 210
+          }
+        ],
+        "shop": [
+          {
+            "id": "string",
+            "title_fa": "string",
+            "title_en": "string",
+            "desc_fa": "string",
+            "desc_en": "string",
+            "xp_price": 300,
+            "category": "theme|badge|vip",
+            "icon": "🎨"
+          }
+        ],
+        "leaderboard": [
+          {
+            "display_name": "string",
+            "username": "string",
+            "xp_total": 500,
+            "is_vip": false
+          }
+        ]
+      }
+    },
+    "claim_gift": {
+      "request": {
+        "miniapp_action": "claim_gift",
+        "init_data": "<tg.initData>"
+      },
+      "response": {
+        "ok": true,
+        "xp_awarded": 25
+      }
+    },
+    "play_track": {
+      "request": {
+        "miniapp_action": "play_track",
+        "init_data": "<tg.initData>",
+        "track_id": "<id>"
+      },
+      "response": {
+        "ok": true
+      }
+    },
+    "ask_ai": {
+      "request": {
+        "miniapp_action": "ask_ai",
+        "init_data": "<tg.initData>",
+        "prompt": "string",
+        "lang": "fa|en"
+      },
+      "response": {
+        "ok": true,
+        "reply": "string"
+      }
+    },
+    "get_lyrics": {
+      "request": {
+        "miniapp_action": "get_lyrics",
+        "init_data": "<tg.initData>",
+        "artist": "string",
+        "title": "string"
+      },
+      "response": {
+        "ok": true,
+        "lyrics": "string"
+      }
+    },
+    "buy_shop_item": {
+      "request": {
+        "miniapp_action": "buy_shop_item",
+        "init_data": "<tg.initData>",
+        "item_id": "<id>"
+      },
+      "response": {
+        "ok": true,
+        "xp_total": 100
+      }
+    }
+  }
+}
