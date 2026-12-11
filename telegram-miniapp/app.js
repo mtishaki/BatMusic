@@ -559,6 +559,7 @@ function createTrackRow(track, idx) {
 
     const sendBtn = document.createElement("button");
     sendBtn.className = "track-btn send-chat";
+    sendBtn.disabled = state.busyTracks.has(String(track.id));
     sendBtn.type = "button";
     sendBtn.textContent = "✈";
     sendBtn.title = "Send to chat";
@@ -1028,41 +1029,19 @@ function openShopModal(item) {
   }
 
   async function confirmPurchase() {
-    const item = state.selectedShopItem;
-    if (!item) return;
-    const price = Number(item.xp_price || 0);
-    const balance = Number(state.profile?.xp_balance || 0);
-    if (balance < price) {
-      haptic("error");
-      showToast(t().notEnoughXp);
-      return;
-    }
-
-    if (!state.isTelegram) {
-      showToast(state.lang === "fa" ? "خرید فقط در تلگرام انجام می‌شود." : "Purchases require Telegram.");
-      haptic("success");
-      showToast(state.lang === "fa" ? "خرید در حالت پیش‌نمایش انجام شد!" : "Redeemed in preview mode!");
-      closeAllModals();
-      renderAllDynamic();
-      return;
-    }
-
-    try {
-      const r = item.owned
-        ? await callMiniApi("equip_item", { item_type: item.category==="theme"?"theme":"badge", item_value: item.id })
-        : await callMiniApi("buy_shop_item", { item_id: item.id });
-      if (r.ok) {
-        haptic("success");
-        showToast(item.owned ? (state.lang==="fa"?"آیتم تجهیز شد.":"Item equipped.") : (state.lang === "fa" ? "آیتم با موفقیت خریداری شد! 🎉" : "Item purchased! 🎉"));
-        closeAllModals();
-        await loadDashboard();
-      } else {
-        haptic("warning");
-        showToast(r.message || r.error || "Not available yet");
-      }
-    } catch {
-      showToast("Connection error");
-    }
+    const item=state.selectedShopItem;if(!item)return;
+    const price=Number(item.xp_price||0),balance=Number(state.profile?.xp_balance||0);
+    if(!item.owned&&balance<price){haptic("error");showToast(t().notEnoughXp);return;}
+    if(!state.isTelegram||!state.isLinked){showToast(state.lang==="fa"?"برای خرید یا تجهیز، حساب را در تلگرام متصل کنید.":"Link your account in Telegram to buy or equip.");return;}
+    const btn=$("confirmBuyBtn");btn.disabled=true;
+    try{
+      const r=item.owned
+        ? await callMiniApi("equip_item",{item_type:item.category==="theme"?"theme":"badge",item_value:item.id})
+        : await callMiniApi("buy_shop_item",{item_id:item.id});
+      if(r.ok){haptic("success");showToast(item.owned?(state.lang==="fa"?"آیتم تجهیز شد.":"Item equipped."):(state.lang==="fa"?"آیتم خریداری شد.":"Item purchased."));closeAllModals();await loadDashboard();}
+      else{haptic("warning");showToast(r.reason||r.error||"Action failed");}
+    }catch{showToast("Connection error");}
+    finally{btn.disabled=false;}
   }
 
   // Navigation & Modals
@@ -1130,9 +1109,12 @@ function openShopModal(item) {
   };
 
   document.querySelectorAll(".swatch").forEach((sw) => {
-    sw.onclick = () => {
-      haptic("light");
-      applyTheme(sw.dataset.setTheme);
+    sw.onclick = async () => {
+      haptic("light");const value=sw.dataset.setTheme;
+      if(applyTheme(value)&&state.isTelegram&&state.isLinked){
+        try{const r=await callMiniApi("equip_item",{item_type:"theme",item_value:value});if(!r.ok)throw new Error();}
+        catch{showToast("Could not save theme.");}
+      }
     };
   });
 
