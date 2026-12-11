@@ -498,6 +498,7 @@ function applyLanguage() {
     $("accountXpTotal").textContent=xpTotal.toLocaleString();
     $("accountXpBalance").textContent=xpBalance.toLocaleString();
     $("referralLinkInput").value=p.referral_link||state.referralLink||"";
+    $("homeReferralLinkInput").value=p.referral_link||state.referralLink||"";
     $("yourRankBar").textContent=p.my_rank?((state.lang==="fa"?"رتبه شما: ":"Your rank: ")+"#"+p.my_rank):"";
     $("yourRankBar").classList.toggle("hidden",!p.my_rank||p.my_rank<=30);
   }
@@ -693,7 +694,7 @@ function createTrackRow(track, idx) {
       price.textContent = `${Number(item.xp_price || 0).toLocaleString()} XP`;
 
       card.append(top, price);
-      if (item.owned) {
+      if (item.owned && item.category !== "vip") {
         const owned=document.createElement("div");owned.className="shop-owned-pill";owned.textContent=state.lang==="fa"?"خریداری‌شده / تجهیز":"Owned / Equip";card.appendChild(owned);
       }
       card.onclick = () => openShopModal(item);
@@ -1182,8 +1183,12 @@ function openShopModal(item) {
   });
 
   $("claimQuestBtn").onclick = claimDailyQuest;
-  $("copyReferralBtn").onclick = async () => {const v=$("referralLinkInput").value;if(!v)return;await navigator.clipboard?.writeText(v);showToast(t().copied);};
-  $("shareReferralBtn").onclick = () => {const v=$("referralLinkInput").value;if(!v)return;const u="https://t.me/share/url?url="+encodeURIComponent(v);if(tg?.openTelegramLink)tg.openTelegramLink(u);else window.open(u,"_blank","noopener");};
+  const copyReferral = async (id) => {const v=$(id).value;if(!v)return;await navigator.clipboard?.writeText(v);showToast(t().copied);};
+  const shareReferral = (id) => {const v=$(id).value;if(!v)return;const u="https://t.me/share/url?url="+encodeURIComponent(v);if(tg?.openTelegramLink)tg.openTelegramLink(u);else window.open(u,"_blank","noopener");};
+  $("copyReferralBtn").onclick = () => copyReferral("referralLinkInput");
+  $("shareReferralBtn").onclick = () => shareReferral("referralLinkInput");
+  $("homeCopyReferralBtn").onclick = () => copyReferral("homeReferralLinkInput");
+  $("homeShareReferralBtn").onclick = () => shareReferral("homeReferralLinkInput");
   $("xpHistoryBtn").onclick = loadXpHistory;
 
   // Mini Player & Full Player Events
