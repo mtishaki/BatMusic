@@ -1266,7 +1266,7 @@ function bytesToHex(bytes: Uint8Array): string {
 async function hmacSha256(keyBytes: Uint8Array, message: string): Promise<Uint8Array> {
   const key = await crypto.subtle.importKey(
     "raw",
-    keyBytes,
+    keyBytes.slice().buffer as ArrayBuffer,
     { name: "HMAC", hash: "SHA-256" },
     false,
     ["sign"],
@@ -1397,7 +1397,7 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
     const rawCategory = str(item.category,24).toLowerCase();
     const category = rawCategory === "premium" ? "vip" : rawCategory === "icon" ? "badge" :
       rawCategory === "banner" ? "theme" : rawCategory === "frame" || rawCategory === "icon" ? "badge" : rawCategory;
-    return { ...item, category, owned: owned.has(str(item.id,128)), desc_fa:str(item.subtitle_fa,500), desc_en:str(item.subtitle_en,500) };
+    return { ...item, id:item.id, category, owned: owned.has(str(item.id,128)), desc_fa:str(item.subtitle_fa,500), desc_en:str(item.subtitle_en,500) };
   });
   const tracks = (Array.isArray(trackRows) ? trackRows : []).filter(isObj).map(track => ({ ...track, is_favorite:favoriteIds.has(str(track.id,64)) }));
   const leaderboard = (Array.isArray(leaderboardRows) ? leaderboardRows : []).filter(isObj).map((entry,index) => ({
