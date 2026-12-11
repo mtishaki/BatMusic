@@ -1541,7 +1541,8 @@ async function miniAppShop(telegramUserId:number):Promise<Obj>{
   });
   return {ok:true,shop,owned_themes:["violet",...shop.filter(x=>x.category==="theme"&&x.owned).map(x=>str(x.id,128))],owned_badges:shop.filter(x=>x.category==="badge"&&x.owned).map(x=>str(x.id,128))};
 }
-async function miniAppLeaderboard():Promise<Obj>{
+async function miniAppLeaderboard(telegramUserId:number):Promise<Obj>{
+  if(!await linked(telegramUserId)) return {ok:false,reason:"not_linked"};
   const rows=await db("profiles?select=id,username,display_name,level,xp_total,is_vip,vip_expires_at,equipped_badge,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc,id.asc&limit=30");
   return {ok:true,leaderboard:(Array.isArray(rows)?rows:[]).filter(isObj).map((entry,index)=>({
     id:str(entry.id,64),username:str(entry.username,64),display_name:str(entry.display_name||entry.username||"BatMusic User",80),
@@ -1573,7 +1574,7 @@ async function handleMiniAppRequest(body: Obj): Promise<Response> {
       case "xp_history": return response(await miniAppXpHistory(telegramUser.id));
       case "tracks": return response(await miniAppTracks(telegramUser.id));
       case "shop": return response(await miniAppShop(telegramUser.id));
-      case "leaderboard": return response(await miniAppLeaderboard());
+      case "leaderboard": return response(await miniAppLeaderboard(telegramUser.id));
       default:return response({ok:false,error:"unsupported_miniapp_action"},400);
     }
   }catch(error){
