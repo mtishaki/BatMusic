@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080a0f"><meta name="description" content="BatMusic Telegram Mini App">
+<title>BatMusic</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--bg:#080a0f;--panel:rgba(255,255,255,.055);--line:rgba(255,255,255,.09);--muted:#8d96a8;--text:#f4f6fb;--blue:#6ca8ff;--cyan:#62d8ef;--green:#83e0b0;--danger:#ff8c9a}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% -10%,#14253b 0,transparent 42%),radial-gradient(ellipse at 0 55%,#111b2b 0,transparent 38%),var(--bg);color:var(--text);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh;padding:env(safe-area-inset-top) 16px calc(88px + env(safe-area-inset-bottom));max-width:680px;margin-inline:auto}
+button,input{font:inherit}button{cursor:pointer;color:inherit}.top{display:flex;align-items:center;justify-content:space-between;padding:18px 2px 22px}.brand{display:flex;align-items:center;gap:11px}.logo{width:42px;height:42px;border-radius:15px;background:linear-gradient(145deg,#8bc4ff,#315b9d);display:grid;place-items:center;color:#07101e;font-size:23px;box-shadow:0 8px 30px #4c8ed533}.brand b{font-size:18px;letter-spacing:.3px}.brand small{display:block;color:var(--muted);font-size:11px}.lang{border:1px solid var(--line);background:var(--panel);padding:8px 12px;border-radius:12px}
+.hero{padding:21px;border:1px solid #8bbcff25;border-radius:25px;background:linear-gradient(135deg,#18283cdd,#111722e8 65%);box-shadow:0 20px 60px #0005;position:relative;overflow:hidden}.hero:after{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:#579cff18;filter:blur(8px);inset:auto -60px -100px auto}.eyebrow{color:var(--cyan);font-size:11px;letter-spacing:1.6px;font-weight:700}.hero h1{font-size:25px;margin:6px 0}.sub{color:#aab5c7;font-size:13px;margin:0}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:9px;margin-top:19px}.stat{padding:12px 10px;border-radius:15px;background:#ffffff09;border:1px solid #ffffff0d;min-width:0}.stat small{display:block;color:var(--muted);font-size:11px}.stat strong{font-size:17px;display:block;margin-top:3px;overflow-wrap:anywhere}.progress{height:6px;background:#ffffff14;border-radius:20px;margin-top:15px;overflow:hidden}.progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--blue),var(--cyan));border-radius:20px}
+.section{margin-top:24px}.section-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}.section h2{font-size:16px;margin:0}.muted{color:var(--muted);font-size:12px}.card{background:var(--panel);border:1px solid var(--line);border-radius:19px;padding:16px;backdrop-filter:blur(18px);box-shadow:0 12px 35px #0002}.row{display:flex;align-items:center;justify-content:space-between;gap:12px}.primary{border:0;border-radius:14px;padding:12px 16px;background:linear-gradient(110deg,#83c0ff,#55d4e7);color:#07101b;font-weight:800;box-shadow:0 7px 22px #56a8df25}.primary:disabled{opacity:.5;cursor:default}.ghost{border:1px solid var(--line);background:#ffffff08;border-radius:12px;padding:9px 12px}.wide{width:100%;margin-top:13px}.tabs{position:fixed;z-index:5;bottom:0;left:0;right:0;margin:auto;max-width:680px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(4,1fr);gap:7px;background:#090d15eF;border-top:1px solid var(--line);backdrop-filter:blur(22px)}.tab{border:0;background:transparent;color:var(--muted);border-radius:13px;padding:8px 3px;font-size:11px}.tab span{display:block;font-size:19px;margin-bottom:2px}.tab.active{background:#75b5ff18;color:#a8d1ff}.page{display:none}.page.active{display:block}.input{width:100%;border:1px solid var(--line);background:#070b12;border-radius:13px;padding:13px;color:var(--text);outline:none}.input:focus{border-color:#6ca8ff88}.track,.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #ffffff0c}.track:last-child,.item:last-child{border:0;padding-bottom:0}.cover{width:43px;height:43px;flex:none;border-radius:13px;background:linear-gradient(145deg,#253b59,#121c2c);display:grid;place-items:center;font-size:18px}.track-info{flex:1;min-width:0}.track-info b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}.track-info small{color:var(--muted);font-size:11px}.answer{white-space:pre-wrap;overflow-wrap:anywhere;color:#dbe5f4;font-size:13px;margin-top:12px}.pill{font-size:10px;border-radius:30px;padding:4px 8px;background:#83e0b018;color:var(--green)}.empty{text-align:center;color:var(--muted);padding:22px 8px;font-size:13px}.notice{font-size:12px;color:var(--muted);margin-top:10px}.toast{position:fixed;z-index:10;bottom:95px;left:16px;right:16px;margin:auto;max-width:400px;padding:12px 15px;border-radius:13px;background:#202d40;border:1px solid var(--line);box-shadow:0 12px 40px #0008;text-align:center;display:none}.toast.show{display:block}.loading{opacity:.65;pointer-events:none}
+</style></head>
+<body>
+<header class="top"><div class="brand"><div class="logo">♬</div><div><b>BatMusic</b><small>YOUR MUSIC UNIVERSE</small></div></div><button class="lang" id="langBtn" type="button">EN</button></header>
+<main>
+<section class="page active" id="home">
+<div class="hero"><div class="eyebrow" data-i18n="welcome">WELCOME BACK</div><h1 id="greeting">خفاش موزیک</h1><p class="sub" id="handle">حساب تلگرام شما</p><div class="stats"><div class="stat"><small data-i18n="level">سطح</small><strong id="level">—</strong></div><div class="stat"><small data-i18n="xp">امتیاز XP</small><strong id="xp">—</strong></div><div class="stat"><small data-i18n="streak">استریک</small><strong id="streak">—</strong></div></div><div class="progress"><i id="xpbar"></i></div><div class="row" style="margin-top:12px"><span class="muted" id="nextLevel">—</span><span class="pill" id="vip">VIP —</span></div></div>
+<div class="section"><div class="section-head"><h2 data-i18n="daily">هدیه روزانه</h2><span class="muted">+25 XP</span></div><div class="card"><div class="row"><div><b data-i18n="dailyTitle">جایزه امروزت آماده است؟</b><div class="muted" data-i18n="dailyDesc">هر روز سر بزن و XP بگیر.</div></div><button class="primary" id="claimBtn" type="button" data-i18n="claim">دریافت هدیه</button></div></div></div>
+<div class="section"><div class="section-head"><h2 data-i18n="quick">دسترسی سریع</h2></div><div class="card row"><div><b>BatAI</b><div class="muted" data-i18n="askMusic">درباره موسیقی بپرس</div></div><button class="ghost" data-go="ai" type="button">✦</button></div></div>
+</section>
+<section class="page" id="ai"><div class="section-head"><h2>✦ BatAI</h2><span class="muted">AI MUSIC ASSISTANT</span></div><div class="card"><p class="muted" data-i18n="aiHint">هر چیزی درباره موسیقی می‌خواهی بپرس.</p><textarea id="prompt" class="input" rows="3" placeholder="..."></textarea><button class="primary wide" id="askBtn" type="button" data-i18n="send">ارسال پیام</button><div class="answer" id="aiAnswer" aria-live="polite"></div></div></section>
+<section class="page" id="tracks"><div class="section-head"><h2 data-i18n="cloud">آهنگ‌های ابری من</h2><button class="ghost" id="refreshTracks" type="button">↻</button></div><div class="card" id="trackList"><div class="empty" data-i18n="loading">در حال بارگذاری…</div></div></section>
+<section class="page" id="shop"><div class="section-head"><h2 data-i18n="shop">فروشگاه XP</h2><button class="ghost" id="refreshShop" type="button">↻</button></div><div class="card" id="shopList"><div class="empty" data-i18n="loading">در حال بارگذاری…</div></div><div class="section"><div class="section-head"><h2 data-i18n="leaderboard">برترین خفاش‌ها</h2></div><div class="card" id="leaderList"><div class="empty" data-i18n="loading">در حال بارگذاری…</div></div></div></section>
+</main>
+<nav class="tabs"><button class="tab active" data-tab="home"><span>⌂</span><label data-i18n="home">خانه</label></button><button class="tab" data-tab="ai"><span>✦</span><label>BatAI</label></button><button class="tab" data-tab="tracks"><span>♫</span><label data-i18n="tracks">آهنگ‌ها</label></button><button class="tab" data-tab="shop"><span>♛</span><label data-i18n="shop">فروشگاه</label></button></nav>
+<div class="toast" id="toast" role="status"></div>
+<script>
+(()=>{'use strict';
+const API='https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-telegram-bot';
+const tg=window.Telegram?.WebApp;
+tg?.ready();tg?.expand();
+let lang='fa',profile=null;
+const $=id=>document.getElementById(id);
+const dict={
+fa:{welcome:'خوش برگشتی',level:'سطح',xp:'امتیاز XP',streak:'روزهای متوالی',daily:'هدیه روزانه',dailyTitle:'جایزه امروزت آماده است؟',dailyDesc:'هر روز سر بزن و XP بگیر.',claim:'دریافت هدیه',quick:'دسترسی سریع',askMusic:'درباره موسیقی بپرس',aiHint:'هر چیزی درباره موسیقی می‌خواهی بپرس.',send:'ارسال پیام',cloud:'آهنگ‌های ابری من',loading:'در حال بارگذاری…',shop:'فروشگاه XP',leaderboard:'برترین خفاش‌ها',home:'خانه',tracks:'آهنگ‌ها',claimed:'هدیه روزانه با موفقیت دریافت شد!',noData:'هنوز موردی برای نمایش نیست.',error:'ارتباط با سرور برقرار نشد.',claimFail:'دریافت هدیه ناموفق بود.',thinking:'در حال فکر کردن…',play:'ارسال به چت',noPrompt:'اول پیامت را بنویس.',noTelegram:'این قابلیت فقط داخل تلگرام در دسترس است.',next:'تا سطح بعدی',vip:'وضعیت VIP',rank:'رتبه',buy:'خرید',sent:'درخواست ارسال آهنگ ثبت شد.'},
+en:{welcome:'WELCOME BACK',level:'LEVEL',xp:'XP POINTS',streak:'STREAK',daily:'DAILY GIFT',dailyTitle:'Your reward is ready?',dailyDesc:'Come back daily and earn XP.',claim:'CLAIM GIFT',quick:'QUICK ACCESS',askMusic:'Ask anything about music',aiHint:'Ask anything you want about music.',send:'SEND MESSAGE',cloud:'MY CLOUD TRACKS',loading:'Loading…',shop:'XP SHOP',leaderboard:'TOP BATS',home:'Home',tracks:'Tracks',claimed:'Daily gift claimed!',noData:'Nothing to show yet.',error:'Could not connect to the server.',claimFail:'Could not claim the gift.',thinking:'Thinking…',play:'Send to chat',noPrompt:'Write a message first.',noTelegram:'This feature is available inside Telegram only.',next:'TO NEXT LEVEL',vip:'VIP STATUS',rank:'Rank',buy:'Buy',sent:'Track send request submitted.'}
+};
+function t(k){return dict[lang][k]||k}
+function toast(msg){$('toast').textContent=String(msg);$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),2800)}
+function text(el,value){el.textContent=value==null?'—':String(value)}
+function initData(){return tg?.initData||''}
+async function call(action,payload={}){
+ if(!initData())throw new Error(t('noTelegram'));
+ const res=await fetch(API,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({miniapp_action:action,init_data:initData(),...payload})});
+ let data;try{data=await res.json()}catch{throw new Error('Invalid server response')}
+ if(!res.ok||data?.ok===false||data?.success===false)throw new Error(data?.error||data?.message||t('error'));
+ return data;
+}
+function unwrap(d){return d?.data??d?.result??d}
+function showPage(id){document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id===id));document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('active',b.dataset.tab===id));}
+function renderProfile(raw){
+ const p=unwrap(raw)||{};profile=p;
+ const u=p.user||p.profile||p;
+ const first=u.first_name||u.name||tg?.initDataUnsafe?.user?.first_name||'BatMusic';
+ text($('greeting'),first);text($('handle'),u.username?'@'+u.username:(tg?.initDataUnsafe?.user?.username?'@'+tg.initDataUnsafe.user.username:'Telegram user'));
+ text($('level'),p.level_name||p.level||u.level_name||'—');
+ const xp=Number(p.xp_total??p.xp??u.xp_total??u.xp??0);text($('xp'),xp.toLocaleString());
+ text($('streak'),(p.streak??u.streak??0)+' 🔥');
+ text($('vip'),(p.is_vip??p.vip??u.is_vip)?'VIP':'FREE');
+ const progress=Math.max(0,Math.min(100,Number(p.level_progress??p.progress_percent??0)));$('xpbar').style.width=progress+'%';
+ text($('nextLevel'),p.next_level? t('next')+': '+p.next_level:'BatMusic · Keep listening');
+ if(p.daily_claimed||p.gift_claimed)$('claimBtn').disabled=true;
+}
+function appendRow(parent,title,sub,action,label,icon){
+ const row=document.createElement('div');row.className='track';
+ const cover=document.createElement('div');cover.className='cover';cover.textContent=icon||'♫';
+ const info=document.createElement('div');info.className='track-info';
+ const b=document.createElement('b');b.textContent=title??'—';const small=document.createElement('small');small.textContent=sub??'';
+ info.append(b,small);row.append(cover,info);
+ if(action){const btn=document.createElement('button');btn.className='ghost';btn.type='button';btn.textContent=label;btn.addEventListener('click',action);row.append(btn)}
+ parent.append(row);
+}
+async function loadProfile(){try{renderProfile(await call('profile'))}catch(e){toast(e.message)}}
+async function claim(){
+ const btn=$('claimBtn');btn.disabled=true;
+ try{const r=await call('claim_daily_gift');const d=unwrap(r);if(d?.xp_total!=null||d?.xp!=null)renderProfile(d);else await loadProfile();toast(d?.message||t('claimed'))}
+ catch(e){btn.disabled=false;toast(e.message||t('claimFail'))}
+}
+async function askAI(){
+ const prompt=$('prompt').value.trim();if(!prompt)return toast(t('noPrompt'));
+ const btn=$('askBtn');btn.disabled=true;text($('aiAnswer'),t('thinking'));
+ try{const r=unwrap(await call('ask_ai',{prompt,message:prompt}));text($('aiAnswer'),r.answer??r.response??r.text??r.message??JSON.stringify(r))}
+ catch(e){text($('aiAnswer'),e.message)}
+ finally{btn.disabled=false}
+}
+async function loadTracks(){
+ const box=$('trackList');box.replaceChildren();text(box.appendChild(document.createElement('div')),t('loading'));
+ try{const d=unwrap(await call('tracks'));const arr=Array.isArray(d)?d:(d.tracks||d.items||[]);box.replaceChildren();
+ if(!arr.length){box.innerHTML='';const e=document.createElement('div');e.className='empty';e.textContent=t('noData');box.append(e);return}
+ arr.forEach((tr,i)=>appendRow(box,tr.title||tr.file_name||tr.name||'Track '+(i+1),tr.artist||tr.performer||tr.duration||'',async()=>{try{await call('play_track',{track_id:tr.id??tr.track_id,file_id:tr.file_id});toast(t('sent'))}catch(e){toast(e.message)}},t('play'),'♫'))}
+ catch(e){box.replaceChildren();const x=document.createElement('div');x.className='empty';x.textContent=e.message;box.append(x)}
+}
+async function loadShop(){
+ const box=$('shopList'),leaders=$('leaderList');box.replaceChildren();leaders.replaceChildren();
+ try{const d=unwrap(await call('shop'));const arr=Array.isArray(d)?d:(d.items||d.shop_items||[]);if(!arr.length){const e=document.createElement('div');e.className='empty';e.textContent=t('noData');box.append(e)}
+ arr.forEach(item=>appendRow(box,item.name||item.title||'Item',(item.description||'')+' · '+(item.price_xp??item.price??'?')+' XP',async()=>{try{await call('buy_item',{item_id:item.id});toast('OK');await loadProfile()}catch(e){toast(e.message)}},t('buy'),'✧'))}
+ catch(e){const x=document.createElement('div');x.className='empty';x.textContent=e.message;box.append(x)}
+ try{const d=unwrap(await call('leaderboard'));const arr=Array.isArray(d)?d:(d.players||d.leaderboard||[]);if(!arr.length){const e=document.createElement('div');e.className='empty';e.textContent=t('noData');leaders.append(e)}
+ arr.slice(0,20).forEach((p,i)=>appendRow(leaders,(i+1)+'. '+(p.username?'@'+p.username:(p.name||'Player')),String(p.xp??p.xp_total??0)+' XP',null,null,'♛'))}
+ catch(e){const x=document.createElement('div');x.className='empty';x.textContent=e.message;leaders.append(x)}
+}
+function setLang(next){lang=next;document.documentElement.lang=lang;document.documentElement.dir=lang==='fa'?'rtl':'ltr';$('langBtn').textContent=lang==='fa'?'EN':'فا';document.querySelectorAll('[data-i18n]').forEach(el=>text(el, t(el.dataset.i18n)));$('prompt').placeholder=lang==='fa'?'پیامت را اینجا بنویس…':'Type your message…';}
+$('langBtn').addEventListener('click',()=>setLang(lang==='fa'?'en':'fa'));
+document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{showPage(b.dataset.tab);if(b.dataset.tab==='tracks')loadTracks();if(b.dataset.tab==='shop')loadShop()}));
+document.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>showPage(b.dataset.go)));
+$('claimBtn').addEventListener('click',claim);$('askBtn').addEventListener('click',askAI);$('refreshTracks').addEventListener('click',loadTracks);$('refreshShop').addEventListener('click',loadShop);
+setLang('fa');
+if(tg?.initData){tg.setHeaderColor?.('#080a0f');tg.setBackgroundColor?.('#080a0f');loadProfile()}else{toast(t('noTelegram'));text($('greeting'),'BatMusic');text($('handle'),'Open this Mini App from @BatMusic_bot')}
+})();
+</script></body></html>
