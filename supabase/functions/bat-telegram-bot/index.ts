@@ -1447,7 +1447,7 @@ async function miniAppPlayTrack(telegramUserId: number, body: Obj): Promise<Obj>
   const payload:Obj={chat_id:telegramUserId}; payload[mediaField]=fileId;
   if(mediaType==="audio"){payload.title=str(track.title,64);payload.performer=str(track.artist,64);}
   await tg(method,payload);
-  const reward=await rpc("award_play_track_xp",{p_user_id:userId,p_track_id:trackId});
+  const reward=await rpc("award_play_track_xp",{p_user_id:userId,p_track_id:trackId,p_source:"miniapp"});
   return {ok:true,sent:true,track_id:trackId,xp_awarded:isObj(reward)?num(reward.xp_awarded):0,
     xp_total:isObj(reward)?num(reward.xp_total):undefined,xp_balance:isObj(reward)?num(reward.xp_balance):undefined,
     cooldown:isObj(reward)?reward.cooldown===true:false,cap_reached:isObj(reward)?reward.cap_reached===true:false};
