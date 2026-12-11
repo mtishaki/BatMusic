@@ -1356,12 +1356,13 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   if (!p) return { ok: false, reason: "profile_missing" };
   const today = utcDayKey();
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  const [trackRows, shopRows, leaderboardRows, claimRows, inventoryRows, badgeRows, questRows, favoriteRows, rankRows, settingsRows] = await Promise.all([
+  const [trackRows, shopRows, leaderboardRows, claimRows, inventoryRows, legacyInventoryRows, badgeRows, questRows, favoriteRows, rankRows, settingsRows] = await Promise.all([
     db("telegram_user_tracks?select=id,title,artist,duration,media_type,created_at,telegram_unique_id&telegram_user_id=eq." + telegramUser.id + "&order=created_at.desc&limit=100"),
     db("shop_items?select=id,category,title_fa,title_en,subtitle_fa,subtitle_en,xp_price,accent_hex,secondary_hex,surface_tint_hex,remote_url,tags_fa,tags_en,rarity_fa,rarity_en,is_featured,premium_days,plan_code&order=category.asc&limit=100"),
     db("profiles?select=id,username,display_name,level,xp_total,is_vip,vip_expires_at,equipped_badge,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc&limit=30"),
     db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." + telegramUser.id + "&order=claim_date.desc&limit=1"),
     db("user_inventory?select=item_id,item_type,expires_at&user_id=eq." + encodeURIComponent(userId)),
+    db("user_shop_inventory?select=item_id&user_id=eq." + encodeURIComponent(userId)),
     db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)),
     db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1"),
     db("user_favorite_tracks?select=track_id&user_id=eq." + encodeURIComponent(userId)),
@@ -1375,9 +1376,12 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const expiry = str(p.vip_expires_at || p.subscription_expires_at);
   const vipActive = p.is_vip === true && (!expiry || Date.parse(expiry) > Date.now());
   const inventory = Array.isArray(inventoryRows) ? inventoryRows.filter(isObj) : [];
-  const owned = new Set(inventory.filter(x => !x.expires_at || Date.parse(str(x.expires_at)) > Date.now()).map(x => str(x.item_id,128)));
+  const owned = new Set([
+    ...inventory.filter(x => !x.expires_at || Date.parse(str(x.expires_at)) > Date.now()).map(x => str(x.item_id,128)),
+    ...(Array.isArray(legacyInventoryRows) ? legacyInventoryRows.filter(isObj).map(x => str(x.item_id,128)) : []),
+  ]);
   const favoriteIds = new Set((Array.isArray(favoriteRows) ? favoriteRows : []).filter(isObj).map(x => str(x.track_id,64)));
-  const badgesUnlocked = new Map((Array.isArray(badgeRows) ? badgeRows : []).filter(isObj).map(x => [str(x.badge_key,64), x]));
+  const badgesUnlocked = new Map<string, Obj>((Array.isArray(badgeRows) ? badgeRows : []).filter(isObj).map(x => [str(x.badge_key,64), x] as [string, Obj]));
   const badgeCatalog = [
     { key:"early_bat", title_fa:"خفاش تازه‌وارد", title_en:"Early Bat", xp_reward:20 },
     { key:"streak_3", title_fa:"استریک ۳ روزه", title_en:"3-Day Flame", xp_reward:30 },
@@ -1415,8 +1419,8 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
     next_gift_at:dailyClaimed ? new Date(Date.now() + (86400000 - (Date.now()%86400000))).toISOString() : null,
     daily_quests:quests,
     badges:badgeCatalog.map(b => ({...b, unlocked:badgesUnlocked.has(b.key), unlocked_at:badgesUnlocked.get(b.key)?.unlocked_at || null})),
-    tracks, shop, owned_themes:["violet",...inventory.filter(x=>x.item_type==="theme").map(x=>str(x.item_id,128))],
-    owned_badges:inventory.filter(x=>x.item_type==="badge").map(x=>str(x.item_id,128)),
+    tracks, shop, owned_themes:["violet",...shop.filter(x=>x.category==="theme"&&x.owned).map(x=>str(x.id,128))],
+    owned_badges:shop.filter(x=>x.category==="badge"&&x.owned).map(x=>str(x.id,128)),
     leaderboard, language:Array.isArray(settingsRows)&&isObj(settingsRows[0])?str(settingsRows[0].language,2)||"fa":"fa",
   };
 }
