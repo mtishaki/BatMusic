@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl" data-theme="violet">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#06070d" />
+  <title>BatMusic — Telegram Mini App</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Vazirmatn:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <!-- Ambient Background Orbs -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
+    <div class="noise-overlay"></div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- App Shell -->
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-bar glass-subtle">
+      <div class="brand-group">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18 6C15.5 11.2 11.8 13.6 5 13.2C7.4 16.5 8.5 19.6 7.4 23.6C11.4 21.8 14.8 22.8 18 28C21.2 22.8 24.6 21.8 28.6 23.6C27.5 19.6 28.6 16.5 31 13.2C24.2 13.6 20.5 11.2 18 6Z" fill="url(#batGrad)" stroke="rgba(255,255,255,0.45)" stroke-width="1.2" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="batGrad" x1="5" y1="6" x2="31" y2="28" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#c4b5fd"/>
+                <stop offset="0.55" stop-color="#8b5cf6"/>
+                <stop offset="1" stop-color="#38bdf8"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div class="brand-meta">
+          <div class="brand-title-row">
+            <span class="brand-name">BatMusic</span>
+            <span id="connBadge" class="conn-badge">...</span>
+          </div>
+          <span id="brandSub" class="brand-sub">YOUR MUSIC UNIVERSE</span>
+        </div>
+      </div>
+
+      <div class="top-actions">
+        <button id="themeBtn" class="icon-pill" title="Theme" aria-label="Change theme">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/></svg>
+        </button>
+        <button id="langToggle" class="lang-pill" type="button">EN</button>
+        <button id="settingsBtn" class="icon-pill" title="Account & Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Preview / Unlinked Notice Banner -->
+    <div id="statusBanner" class="status-banner hidden">
+      <div class="status-banner-text">
+        <strong id="statusBannerTitle"></strong>
+        <p id="statusBannerDesc"></p>
+      </div>
+      <button id="statusBannerAction" class="btn-chip" type="button"></button>
+    </div>
+
+    <!-- Main Views Container -->
+    <main class="views-container">
+      <!-- ==================== TAB 1: HOME ==================== -->
+      <section id="view-home" class="view active" aria-label="Home">
+        <!-- Hero Profile Card -->
+        <article class="card hero-card">
+          <div class="hero-top">
+            <div class="avatar-wrap" id="avatarWrap">
+              <div id="avatarInitial" class="avatar-circle">B</div>
+              <span id="vipCrown" class="vip-crown hidden" title="VIP">👑</span>
+            </div>
+            <div class="hero-identity">
+              <div class="greeting-text" id="greetingText">خوش برگشتی</div>
+              <h1 id="userName" class="hero-name">BatMusic</h1>
+              <div class="hero-sub-row">
+                <span id="userHandle" class="hero-handle">@BatMusic_bot</span>
+                <span id="vipBadge" class="badge-pill badge-free">Free</span>
+              </div>
+            </div>
+            <div class="level-badge">
+              <span class="level-lbl" id="lblLevelShort">LV</span>
+              <span id="userLevel" class="level-num">1</span>
+            </div>
+          </div>
+
+          <!-- XP Progress Bar -->
+          <div class="xp-progress-block">
+            <div class="xp-progress-meta">
+              <span id="xpProgressLabel">پیشرفت تا سطح بعدی</span>
+              <span id="xpProgressNumbers" class="mono">0 / 500 XP</span>
+            </div>
+            <div class="progress-track">
+              <div id="xpProgressFill" class="progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
+          <!-- 4-Box Bento Stats -->
+          <div class="stats-bento">
+            <div class="stat-tile">
+              <span class="stat-icon">⚡</span>
+              <div id="statXp" class="stat-value mono">0</div>
+              <div id="lblXp" class="stat-label">امتیاز XP</div>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-icon">🔥</span>
+              <div id="statStreak" class="stat-value mono">0</div>
+              <div id="lblStreak" class="stat-label">روز متوالی</div>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-icon">🎵</span>
+              <div id="statTracks" class="stat-value mono">0</div>
+              <div id="lblTracksCount" class="stat-label">آهنگ ابری</div>
+            </div>
+            <div class="stat-tile">
+              <span class="stat-icon">🏆</span>
+              <div id="statRank" class="stat-value mono">—</div>
+              <div id="lblRankPos" class="stat-label">رتبه شما</div>
+            </div>
+          </div>
+        </article>
+
+        <!-- Daily Gift Card -->
+        <article class="card gift-card">
+          <div class="gift-glow" aria-hidden="true"></div>
+          <div class="gift-content">
+            <div class="gift-icon-box">🎁</div>
+            <div class="gift-copy">
+              <div class="gift-title-row">
+                <h2 id="giftTitle" class="card-title-sm">هدیه روزانه BatMusic</h2>
+                <span class="xp-tag">+25 XP</span>
+              </div>
+              <p id="giftDesc" class="muted-text">هر روز سر بزن، استریکت رو حفظ کن و امتیاز XP بگیر.</p>
+            </div>
+          </div>
+          <button id="giftBtn" class="btn-primary btn-shimmer" type="button">
+            <span id="giftBtnText">🎁 دریافت هدیه امروز (+25 XP)</span>
+          </button>
+        </article>
+
+        <!-- Quick Shortcuts Grid (BatMusic Ecosystem) -->
+        <div class="section-header">
+          <h3 id="quickTitle" class="section-heading">دسترسی سریع</h3>
+        </div>
+        <div class="quick-grid">
+          <button class="quick-tile" data-jump="ai" type="button">
+            <span class="quick-ic ic-violet">✨</span>
+            <strong id="qAiTitle">BatAI</strong>
+            <span id="qAiSub">دستیار هوشمند موسیقی</span>
+          </button>
+          <button class="quick-tile" data-jump="lyrics" type="button">
+            <span class="quick-ic ic-cyan">📝</span>
+            <strong id="qLyricsTitle">متن آهنگ</strong>
+            <span id="qLyricsSub">جستجوی سریع لیریکس</span>
+          </button>
+          <button class="quick-tile" data-jump="tracks" type="button">
+            <span class="quick-ic ic-pink">☁️</span>
+            <strong id="qTracksTitle">کتابخانه ابری</strong>
+            <span id="qTracksSub">آهنگ‌های ذخیره‌شده</span>
+          </button>
+          <button class="quick-tile" data-jump="shop" type="button">
+            <span class="quick-ic ic-gold">👑</span>
+            <strong id="qShopTitle">فروشگاه XP</strong>
+            <span id="qShopSub">آیتم‌ها و ارتقای VIP</span>
+          </button>
+        </div>
+
+        <!-- Badges & Milestones Shelf -->
+        <article class="card">
+          <div class="section-header-inline">
+            <h3 id="badgesTitle" class="section-heading">نشان‌ها و دستاوردها</h3>
+            <span id="badgesCount" class="pill-soft">0 / 6</span>
+          </div>
+          <div id="badgesGrid" class="badges-grid"></div>
+        </article>
+
+        <!-- Recent Cloud Tracks Preview -->
+        <article class="card">
+          <div class="section-header-inline">
+            <h3 id="recentTracksTitle" class="section-heading">آخرین آهنگ‌های ابری</h3>
+            <button class="link-btn" data-jump="tracks" id="seeAllTracksBtn" type="button">مشاهده همه</button>
+          </div>
+          <div id="homeTracksPreview" class="track-list"></div>
+        </article>
+      </section>
+
+      <!-- ==================== TAB 2: LIBRARY & TRACKS ==================== -->
+      <section id="view-tracks" class="view" aria-label="Library">
+        <div class="search-shell glass-subtle">
+          <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="trackSearchInput" type="search" class="search-input" placeholder="جستجوی نام آهنگ یا خواننده..." />
+        </div>
+
+        <div class="chip-row" id="trackFilters">
+          <button class="filter-chip active" data-filter="all" id="fltAll" type="button">همه آهنگ‌ها</button>
+          <button class="filter-chip" data-filter="favorites" id="fltFav" type="button">موردعلاقه‌ها</button>
+          <button class="filter-chip" data-filter="recent" id="fltRecent" type="button">تازه‌ها</button>
+        </div>
+
+        <!-- Mood Playlists Strip -->
+        <div class="section-header">
+          <h3 id="moodsTitle" class="section-heading">پلی‌لیست‌های پیشنهادی BatMusic</h3>
+        </div>
+        <div id="moodsStrip" class="moods-strip"></div>
+
+        <!-- User Cloud Tracks -->
+        <article class="card">
+          <div class="section-header-inline">
+            <h3 id="tracksTitle" class="section-heading">کتابخانه ابری تلگرام</h3>
+            <button id="refreshTracksBtn" class="link-btn" type="button">بروزرسانی</button>
+          </div>
+          <p id="tracksHint" class="muted-text mb-12">هر آهنگی رو در @BatMusic_bot فوروارد کنی، اینجا ذخیره می‌شه و با یک لمس در چت ارسال یا پخش می‌شه.</p>
+          <div id="tracksList" class="track-list"></div>
+        </article>
+      </section>
+
+      <!-- ==================== TAB 3: BatAI & LYRICS ==================== -->
+      <section id="view-ai" class="view" aria-label="BatAI Studio">
+        <div class="segmented-control">
+          <button id="segAiBtn" class="seg-btn active" type="button">✨ دستیار BatAI</button>
+          <button id="segLyricsBtn" class="seg-btn" type="button">📝 متن آهنگ (Lyrics)</button>
+        </div>
+
+        <!-- Sub-panel: BatAI Chat -->
+        <div id="panel-ai-chat">
+          <article class="card ai-stage-card">
+            <div class="ai-header">
+              <div class="ai-orb">✨</div>
+              <div>
+                <h2 id="aiTitle" class="card-title-sm">دستیار هوشمند BatAI</h2>
+                <p id="aiSub" class="muted-text">پیشنهاد آهنگ، ساخت پلی‌لیست، تحلیل موسیقی و پاسخ فوری</p>
+              </div>
+            </div>
+
+            <div class="prompt-chips" id="aiPromptChips"></div>
+
+            <div id="aiMessages" class="chat-feed"></div>
+
+            <form id="aiForm" class="chat-composer">
+              <input id="aiPrompt" class="composer-input" type="text" placeholder="از BatAI درباره موسیقی بپرس..." autocomplete="off" />
+              <button id="aiSend" class="btn-send" type="submit" aria-label="Send">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+              </button>
+            </form>
+          </article>
+        </div>
+
+        <!-- Sub-panel: Lyrics Finder -->
+        <div id="panel-lyrics" class="hidden">
+          <article class="card">
+            <h2 id="lyricsTitle" class="card-title-sm">جستجوی متن آهنگ (BatLyrics)</h2>
+            <p id="lyricsDesc" class="muted-text mb-12">نام خواننده و عنوان آهنگ را وارد کن تا متن کامل آن را دریافت کنی.</p>
+
+            <form id="lyricsForm" class="lyrics-form">
+              <input id="lyricsArtist" class="field-input" type="text" placeholder="نام خواننده (مثلاً: شادمهر عقیلی)" />
+              <input id="lyricsSong" class="field-input" type="text" placeholder="نام آهنگ (مثلاً: تقدیر)" />
+              <button id="lyricsSearchBtn" class="btn-primary" type="submit">🔍 دریافت متن آهنگ</button>
+            </form>
+
+            <div id="lyricsResultBox" class="lyrics-output hidden">
+              <div class="lyrics-output-head">
+                <strong id="lyricsResultTitle"></strong>
+                <button id="copyLyricsBtn" class="btn-chip" type="button">کپی</button>
+              </div>
+              <pre id="lyricsResultText" class="lyrics-pre"></pre>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: XP SHOP & VIP ==================== -->
+      <section id="view-shop" class="view" aria-label="XP Shop">
+        <!-- Balance Banner -->
+        <article class="card shop-balance-card">
+          <div>
+            <div id="shopBalLabel" class="muted-text">موجودی فعلی شما</div>
+            <div class="shop-balance-val"><span id="shopXpBalance" class="mono">0</span> <span class="xp-unit">XP</span></div>
+          </div>
+          <button id="shopClaimShortcut" class="btn-chip-accent" type="button">+25 XP روزانه</button>
+        </article>
+
+        <!-- Shop Categories -->
+        <div class="chip-row" id="shopFilters">
+          <button class="filter-chip active" data-cat="all" id="shopCatAll" type="button">همه</button>
+          <button class="filter-chip" data-cat="theme" id="shopCatTheme" type="button">تم و ظاهر</button>
+          <button class="filter-chip" data-cat="badge" id="shopCatBadge" type="button">نشان‌ها</button>
+          <button class="filter-chip" data-cat="vip" id="shopCatVip" type="button">VIP</button>
+        </div>
+
+        <!-- Shop Items Grid -->
+        <div id="shopGrid" class="shop-grid"></div>
+
+        <!-- VIP Perks Card -->
+        <article class="card vip-card">
+          <div class="vip-card-head">
+            <span class="vip-icon">👑</span>
+            <div>
+              <h3 id="vipPerksTitle" class="card-title-sm">امکانات اشتراک BatMusic VIP</h3>
+              <p id="vipPerksSub" class="muted-text">هماهنگ کامل بین اپلیکیشن BatMusic و ربات تلگرام</p>
+            </div>
+          </div>
+          <ul id="vipPerksList" class="perks-list"></ul>
+        </article>
+      </section>
+
+      <!-- ==================== TAB 5: LEADERBOARD ==================== -->
+      <section id="view-rank" class="view" aria-label="Leaderboard">
+        <article class="card podium-card">
+          <div class="section-header-inline">
+            <h2 id="rankTitle" class="card-title-sm">🏆 برترین‌های BatMusic</h2>
+            <span id="rankTotalPill" class="pill-soft">Top Players</span>
+          </div>
+          <div id="podiumWrap" class="podium-wrap"></div>
+        </article>
+
+        <article class="card">
+          <div id="rankList" class="rank-list"></div>
+        </article>
+      </section>
+    </main>
+
+    <!-- Floating Mini-Player Bar -->
+    <div id="miniPlayer" class="mini-player glass-strong hidden">
+      <div class="mini-player-main" id="openFullPlayer">
+        <div class="mini-cover" id="miniCover">
+          <div class="eq-bars" id="miniEq"><span></span><span></span><span></span></div>
+        </div>
+        <div class="mini-meta">
+          <div id="miniTitle" class="mini-title">Track Title</div>
+          <div id="miniArtist" class="mini-artist">Artist</div>
+        </div>
+      </div>
+      <div class="mini-controls">
+        <button id="miniPlayBtn" class="player-circle-btn" type="button" aria-label="Play/Pause">▶</button>
+        <button id="miniSendBtn" class="player-send-btn" type="button" title="Send to Telegram Chat">✈</button>
+      </div>
+      <div class="mini-progress-bar"><div id="miniProgressFill" class="mini-progress-fill"></div></div>
+    </div>
+
+    <!-- Bottom Navigation Bar (5 Tabs) -->
+    <nav class="bottom-nav glass-strong" aria-label="Main navigation">
+      <button class="nav-btn active" data-tab="home" type="button">
+        <span class="nav-ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+        </span>
+        <span id="tabHome" class="nav-lbl">خانه</span>
+      </button>
+      <button class="nav-btn" data-tab="tracks" type="button">
+        <span class="nav-ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </span>
+        <span id="tabTracks" class="nav-lbl">کتابخانه</span>
+      </button>
+      <button class="nav-btn" data-tab="ai" type="button">
+        <span class="nav-ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+        </span>
+        <span id="tabAi" class="nav-lbl">BatAI</span>
+      </button>
+      <button class="nav-btn" data-tab="shop" type="button">
+        <span class="nav-ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+        </span>
+        <span id="tabShop" class="nav-lbl">فروشگاه</span>
+      </button>
+      <button class="nav-btn" data-tab="rank" type="button">
+        <span class="nav-ic">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+        </span>
+        <span id="tabRank" class="nav-lbl">برترین‌ها</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- ==================== FULL PLAYER SHEET MODAL ==================== -->
+  <div id="playerModal" class="sheet-overlay hidden" role="dialog" aria-modal="true">
+    <div class="sheet-card player-sheet">
+      <div class="sheet-handle"></div>
+      <div class="sheet-top-bar">
+        <span id="fpHeader" class="muted-text">در حال پخش از BatMusic</span>
+        <button id="closePlayerModal" class="icon-close" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="fp-artwork" id="fpArtwork">
+        <div class="fp-disc" id="fpDisc">🦇</div>
+        <div class="fp-visualizer" id="fpVisualizer">
+          <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </div>
+
+      <div class="fp-info">
+        <div>
+          <h2 id="fpTitle" class="fp-title">Track Title</h2>
+          <p id="fpArtist" class="fp-artist">Artist Name</p>
+        </div>
+        <button id="fpFavBtn" class="icon-pill" type="button" aria-label="Favorite">♡</button>
+      </div>
+
+      <div class="fp-scrubber">
+        <input id="fpRange" type="range" min="0" max="100" value="0" />
+        <div class="fp-times mono">
+          <span id="fpCurrentTime">0:00</span>
+          <span id="fpTotalTime">3:24</span>
+        </div>
+      </div>
+
+      <div class="fp-controls">
+        <button id="fpPrevBtn" class="fp-sec-btn" type="button" aria-label="Previous">⏮</button>
+        <button id="fpPlayBtn" class="fp-main-btn" type="button" aria-label="Play/Pause">▶</button>
+        <button id="fpNextBtn" class="fp-sec-btn" type="button" aria-label="Next">⏭</button>
+      </div>
+
+      <div class="fp-actions-row">
+        <button id="fpSendChatBtn" class="btn-primary" type="button">✈ ارسال فایل کامل در چت تلگرام</button>
+        <button id="fpFindLyricsBtn" class="btn-secondary" type="button">📝 متن این آهنگ</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SETTINGS & ACCOUNT SYNC MODAL ==================== -->
+  <div id="settingsModal" class="sheet-overlay hidden" role="dialog" aria-modal="true">
+    <div class="sheet-card">
+      <div class="sheet-handle"></div>
+      <div class="sheet-top-bar">
+        <h2 id="settingsTitle" class="card-title-sm">حساب کاربری و تنظیمات</h2>
+        <button id="closeSettingsModal" class="icon-close" type="button" aria-label="Close">✕</button>
+      </div>
+
+      <div class="settings-section">
+        <div id="accStatusTitle" class="settings-lbl">وضعیت اتصال BatMusic</div>
+        <div id="accStatusCard" class="acc-box"></div>
+      </div>
+
+      <div class="settings-section">
+        <div id="themePickTitle" class="settings-lbl">تم رنگی مینی‌اپ</div>
+        <div class="theme-swatches" id="themeSwatches">
+          <button class="swatch active" data-set-theme="violet" style="--sw:#8b5cf6" title="Bat Violet" type="button"></button>
+          <button class="swatch" data-set-theme="cyan" style="--sw:#06b6d4" title="Cyber Cyan" type="button"></button>
+          <button class="swatch" data-set-theme="gold" style="--sw:#f59e0b" title="VIP Gold" type="button"></button>
+          <button class="swatch" data-set-theme="crimson" style="--sw:#f43f5e" title="Crimson Pulse" type="button"></button>
+        </div>
+      </div>
+
+      <div class="settings-section">
+        <div id="commandsTitle" class="settings-lbl">دستورهای سریع ربات @BatMusic_bot</div>
+        <div class="cmd-list">
+          <div class="cmd-item">
+            <code>/register user | Name</code>
+            <button class="btn-chip copy-cmd" data-copy="/register " type="button">کپی</button>
+          </div>
+          <div class="cmd-item">
+            <code>/link 123456</code>
+            <button class="btn-chip copy-cmd" data-copy="/link " type="button">کپی</button>
+          </div>
+          <div class="cmd-item">
+            <code>/credentials</code>
+            <button class="btn-chip copy-cmd" data-copy="/credentials" type="button">کپی</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="settings-footer">
+        <button id="forceRefreshBtn" class="btn-secondary" type="button">🔄 همگام‌سازی مجدد داده‌ها</button>
+        <a id="openBotLink" class="btn-primary text-center" href="https://t.me/BatMusic_bot" target="_blank" rel="noopener">باز کردن چت @BatMusic_bot</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SHOP ITEM CONFIRM MODAL ==================== -->
+  <div id="shopModal" class="sheet-overlay hidden" role="dialog" aria-modal="true">
+    <div class="sheet-card">
+      <div class="sheet-handle"></div>
+      <div class="sheet-top-bar">
+        <h2 id="shopModalTitle" class="card-title-sm">جزئیات آیتم</h2>
+        <button id="closeShopModal" class="icon-close" type="button" aria-label="Close">✕</button>
+      </div>
+      <div class="shop-modal-body">
+        <div id="shopModalIcon" class="shop-modal-icon">🛍️</div>
+        <h3 id="shopModalName" class="shop-modal-name">Item</h3>
+        <p id="shopModalDesc" class="muted-text"></p>
+        <div id="shopModalPrice" class="shop-modal-price mono">0 XP</div>
+        <button id="confirmBuyBtn" class="btn-primary" type="button">خرید با XP</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

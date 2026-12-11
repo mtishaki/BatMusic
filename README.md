@@ -1,20 +1,13 @@
-# BatMusic Telegram Mini App
+# BatMusic Telegram Mini App (v2 — Full App Experience)
 
-Static Telegram Mini App hosted on GitHub Pages.
+Complete dark-glass Telegram Mini App for **BatMusic** (`@BatMusic_bot`), designed to mirror the full BatMusic ecosystem with zero frontend secrets.
 
-## Deploy
-The workflow publishes the contents of `telegram-miniapp/` at the site root on pushes to `main`. In repository **Settings → Pages**, select **GitHub Actions** as the source if Pages is not enabled yet.
+## Files Included
+- `telegram-miniapp/index.html` — Full 5-tab UI shell (Home/Profile, Cloud Library + Mini/Full Player, BatAI + Lyrics Studio, XP Shop + VIP Center, Leaderboard + Account Sync modal).
+- `telegram-miniapp/styles.css` — Dark Obsidian Glass design system with 4 dynamic BatMusic themes (`violet`, `cyan`, `gold`, `crimson`), RTL/LTR support, animated EQ bars, and safe-area mobile layout.
+- `telegram-miniapp/app.js` — XSS-safe Telegram WebApp SDK client (`ready`, `expand`, `HapticFeedback`, `BackButton`), bilingual `FA / EN` engine, and `miniapp_action` API client.
+- `server-reference/miniapp-api-contract.json` — Exact JSON request/response contract expected by `app.js` when calling `supabase/functions/bat-telegram-bot`.
 
-Expected URL: https://mtishaki.github.io/BatMusic/
-
-## Backend integration status
-The browser POSTs JSON to the BatMusic Supabase Edge Function with:
-- `miniapp_action`: action name
-- `init_data`: raw Telegram Web App `initData`
-- action-specific fields such as `prompt`, `track_id`, or `item_id`
-
-The UI currently expects actions named `profile`, `claim_daily_gift`, `ask_ai`, `tracks`, `play_track`, `shop`, `buy_item`, and `leaderboard`. These action names and response shapes must match the deployed Edge Function. They have not been verified against the bot's server source in this repository.
-
-The Edge Function must verify Telegram `initData` server-side for every action. Never trust `initDataUnsafe`, browser-supplied user IDs, XP, VIP flags, prices, or ownership. This repository contains no Supabase service-role key, Telegram bot token, or private credentials.
-
-GitHub Pages is static hosting; it is not a backend and cannot keep server secrets.
+## Live GitHub Pages Path
+Keep all 3 frontend files inside `telegram-miniapp/` in `mtishaki/BatMusic` (`main` branch). Relative paths (`./styles.css`, `./app.js`) ensure the Mini App works cleanly at:
+`https://mtishaki.github.io/BatMusic/telegram-miniapp/`
