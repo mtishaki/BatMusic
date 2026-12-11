@@ -932,6 +932,8 @@ async function loadDashboard() {
       state.lang=data.language==="en"?"en":"fa";
       state.theme=data.profile?.equipped_theme||"violet";
       renderAllDynamic();applyTheme(state.theme);applyLanguage();renderQuests();
+      // Populate the home music preview without delaying the first screen.
+      loadSection("tracks");
     }catch{showToast(state.lang==="fa"?"خطا در ارتباط با سرور BatMusic":"Could not reach BatMusic server");}
   }
 
