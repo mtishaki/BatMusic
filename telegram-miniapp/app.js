@@ -44,6 +44,7 @@
     ownedBadges: [],
     referralLink: "",
     xpHistory: [],
+    nextGiftAt: null,
     busyTracks: new Set(),
     activeTab: "home",
     trackFilter: "all",
@@ -484,6 +485,7 @@ function applyLanguage() {
     $("vipBadge").textContent=isVip?"VIP":"Free"; $("vipBadge").className=`badge-pill ${isVip?"badge-vip":"badge-free"}`;
     $("vipCrown").classList.toggle("hidden",!isVip); $("avatarWrap").classList.toggle("is-vip",isVip);
     $("giftBtn").disabled=state.dailyClaimed; $("giftBtnText").textContent=state.dailyClaimed?d.giftClaimed:d.giftBtn;
+    renderGiftCountdown();
     const conn=$("connBadge"); conn.textContent=state.isTelegram?d.liveBadge:d.previewBadge; conn.classList.toggle("preview",!state.isTelegram);
     const banner=$("statusBanner");
     if(!state.isTelegram){banner.classList.remove("hidden");$("statusBannerTitle").textContent=d.previewBannerTitle;$("statusBannerDesc").textContent=d.previewBannerDesc;$("statusBannerAction").textContent=d.previewBannerBtn;$("statusBannerAction").onclick=()=>window.open("https://t.me/BatMusic_bot","_blank","noopener");}
@@ -942,7 +944,7 @@ function createTrackRow(track, idx) {
 async function loadDashboard() {
     if(!state.isTelegram){
       state.isLinked=false;state.profile={display_name:"BatMusic Preview",username:"preview",level:1,xp_total:0,xp_balance:0,is_vip:false};
-      state.streakDays=0;state.dailyClaimed=false;state.tracks=[];state.shop=[];state.leaderboard=[];state.badges=[];state.ownedThemes=["violet"];state.dailyQuests={};
+      state.streakDays=0;state.dailyClaimed=false;state.nextGiftAt=null;state.tracks=[];state.shop=[];state.leaderboard=[];state.badges=[];state.ownedThemes=["violet"];state.dailyQuests={};
       renderAllDynamic();return;
     }
     try{
@@ -958,7 +960,7 @@ async function loadDashboard() {
       state.shop=Array.isArray(data.shop)?data.shop:[];
       state.leaderboard=Array.isArray(data.leaderboard)?data.leaderboard:[];
       state.badges=Array.isArray(data.badges)?data.badges:[];
-      state.dailyQuests=data.daily_quests||{};state.ownedThemes=Array.isArray(data.owned_themes)?data.owned_themes:["violet"];
+      state.dailyQuests=data.daily_quests||{};state.nextGiftAt=data.next_gift_at||null;state.ownedThemes=Array.isArray(data.owned_themes)?data.owned_themes:["violet"];
       state.ownedBadges=Array.isArray(data.owned_badges)?data.owned_badges:[];
       state.referralLink=data.profile?.referral_link||"";
       state.lang=data.language==="en"?"en":"fa";
@@ -1253,6 +1255,7 @@ async function claimDailyQuest(){
   }
   
   // Boot
+  setInterval(renderGiftCountdown,1000);
   applyTheme(state.theme);
   applyLanguage();
   loadDashboard();
