@@ -757,7 +757,7 @@ function createTrackRow(track, idx) {
     const myUser = state.profile?.username;
     top.forEach((u, i) => {
       const row = document.createElement("div");
-      const isMe = Boolean(myUser && u.username === myUser);
+      const isMe = Boolean((state.profile?.id && u.id === state.profile.id) || (myUser && u.username === myUser));
       row.className = `rank-row ${isMe ? "is-me" : ""}`;
 
       const left = document.createElement("div");
