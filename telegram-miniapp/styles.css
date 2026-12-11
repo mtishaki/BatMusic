@@ -973,3 +973,15 @@ body.has-player .app-shell {
 .swatch.locked { opacity:.42; position:relative; }
 .swatch.locked::after { content:"🔒"; position:absolute; inset:0; display:grid; place-items:center; font-size:10px; }
 #giftCountdown { text-align:center; margin-top:9px; font-size:12px; font-variant-numeric:tabular-nums; }
+
+
+/* Performance mode for Telegram's embedded mobile WebView */
+@media (max-width: 700px), (prefers-reduced-motion: reduce) {
+  .ambient-bg { display: none !important; }
+  .view { animation: none !important; }
+  .card, .modal-sheet, .toast, .shop-card, .track-row {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  .eq-bars.active span, .fp-visualizer.active span { animation: none !important; }
+}
