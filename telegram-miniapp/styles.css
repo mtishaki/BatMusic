@@ -969,3 +969,7 @@ body.has-player .app-shell {
 .settings-footer a { color:var(--accent-2); text-decoration:none; text-align:center; font-size:13px; }
 .btn-primary:disabled,.btn-secondary:disabled,.btn-chip:disabled,.btn-chip-accent:disabled { opacity:.5; cursor:not-allowed; }
 @media (max-width:380px) { .stats-bento { grid-template-columns:repeat(2,1fr); } .quick-grid { grid-template-columns:repeat(2,1fr); } }
+
+.swatch.locked { opacity:.42; position:relative; }
+.swatch.locked::after { content:"🔒"; position:absolute; inset:0; display:grid; place-items:center; font-size:10px; }
+#giftCountdown { text-align:center; margin-top:9px; font-size:12px; font-variant-numeric:tabular-nums; }
