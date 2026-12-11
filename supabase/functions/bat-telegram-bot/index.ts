@@ -150,6 +150,17 @@ async function db(path: string, init: RequestInit = {}): Promise<unknown> {
 async function rpc(name: string, args: Obj): Promise<unknown> {
   return await db("rpc/" + name, { method: "POST", body: JSON.stringify(args) });
 }
+async function awardXP(
+  userId: string, source: "bot" | "miniapp" | "maui_app", actionType: string,
+  amount: number, dedupKey: string, dailyCap: number, meta: Obj = {},
+): Promise<Obj> {
+  const result = await rpc("award_xp_event", {
+    p_user_id: userId, p_source: source, p_action_type: actionType,
+    p_amount: amount, p_dedup_key: dedupKey, p_daily_cap_count: dailyCap, p_meta: meta,
+  });
+  return isObj(result) ? result : { ok: false, reason: "award_failed" };
+}
+function utcDayKey(): string { return new Date().toISOString().slice(0, 10); }
 async function tg(method: string, payload: Obj): Promise<unknown> {
   let lastStatus = 0;
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -280,7 +291,7 @@ async function needLink(chat: number, u: User): Promise<string | null> {
 }
 async function profile(id: string): Promise<Obj | null> {
   const rows = await db(
-    "profiles?select=id,username,display_name,xp_total,xp,level,is_vip,subscription_type,subscription_expires_at,vip_plan,vip_expires_at&id=eq." +
+    "profiles?select=id,username,display_name,email,xp_total,xp_balance,xp,level,is_vip,subscription_type,subscription_expires_at,vip_plan,vip_expires_at,equipped_theme,equipped_badge,referred_by&id=eq." +
       encodeURIComponent(id) +
       "&limit=1",
   );
@@ -1294,230 +1305,209 @@ async function miniAppRateLimit(telegramUserId: number): Promise<boolean> {
 
 async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj> {
   const userId = await linked(telegramUser.id);
-  if (!userId) return { ok: false, reason: "not_linked" };
-
+  if (!userId) return { ok: false, reason: "not_linked", linked: false };
   const p = await profile(userId);
   if (!p) return { ok: false, reason: "profile_missing" };
-
-  const [trackRows, shopRows, leaderboardRows, claimRows] = await Promise.all([
-    db("telegram_user_tracks?select=id,title,artist,duration,media_type,created_at&telegram_user_id=eq." +
-      telegramUser.id + "&order=created_at.desc&limit=50"),
+  const today = utcDayKey();
+  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+  const [trackRows, shopRows, leaderboardRows, claimRows, inventoryRows, badgeRows, questRows, favoriteRows, rankRows, settingsRows] = await Promise.all([
+    db("telegram_user_tracks?select=id,title,artist,duration,media_type,created_at,telegram_unique_id&telegram_user_id=eq." + telegramUser.id + "&order=created_at.desc&limit=100"),
     db("shop_items?select=id,category,title_fa,title_en,subtitle_fa,subtitle_en,xp_price,accent_hex,secondary_hex,surface_tint_hex,remote_url,tags_fa,tags_en,rarity_fa,rarity_en,is_featured,premium_days,plan_code&order=category.asc&limit=100"),
-    db("profiles?select=id,username,display_name,level,xp_total,is_vip,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc&limit=10"),
-    db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." +
-      telegramUser.id + "&order=claim_date.desc&limit=1"),
+    db("profiles?select=id,username,display_name,level,xp_total,is_vip,vip_expires_at,equipped_badge,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc&limit=30"),
+    db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." + telegramUser.id + "&order=claim_date.desc&limit=1"),
+    db("user_inventory?select=item_id,item_type,expires_at&user_id=eq." + encodeURIComponent(userId)),
+    db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)),
+    db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1"),
+    db("user_favorite_tracks?select=track_id&user_id=eq." + encodeURIComponent(userId)),
+    db("profiles?select=id&xp_total=gt." + num(p.xp_total) + "&id=neq." + encodeURIComponent(userId)),
+    db("user_settings?select=language&user_id=eq." + encodeURIComponent(userId) + "&limit=1"),
   ]);
-
   const lastClaim = Array.isArray(claimRows) && isObj(claimRows[0]) ? claimRows[0] : null;
   const lastClaimDate = lastClaim ? str(lastClaim.claim_date, 10) : "";
-  const today = new Date().toISOString().slice(0, 10);
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  const streakDays = lastClaim && (lastClaimDate === today || lastClaimDate === yesterday)
-    ? num(lastClaim.streak_days)
-    : 0;
+  const streakDays = lastClaim && (lastClaimDate === today || lastClaimDate === yesterday) ? num(lastClaim.streak_days) : 0;
+  const dailyClaimed = lastClaimDate === today;
   const expiry = str(p.vip_expires_at || p.subscription_expires_at);
   const vipActive = p.is_vip === true && (!expiry || Date.parse(expiry) > Date.now());
-  const shop = Array.isArray(shopRows) ? shopRows.filter(isObj).map((item) => {
-    const rawCategory = str(item.category, 24).toLowerCase();
-    const category = rawCategory === "premium" ? "vip"
-      : rawCategory === "icon" ? "badge"
-      : rawCategory === "frame" || rawCategory === "banner" ? "theme"
-      : rawCategory;
-    const icon = rawCategory === "premium" ? "👑"
-      : rawCategory === "icon" ? "🦇"
-      : rawCategory === "banner" ? "🌌" : "✨";
-    return { ...item, category, desc_fa: str(item.subtitle_fa, 500), desc_en: str(item.subtitle_en, 500), icon };
-  }) : [];
-
+  const inventory = Array.isArray(inventoryRows) ? inventoryRows.filter(isObj) : [];
+  const owned = new Set(inventory.filter(x => !x.expires_at || Date.parse(str(x.expires_at)) > Date.now()).map(x => str(x.item_id,128)));
+  const favoriteIds = new Set((Array.isArray(favoriteRows) ? favoriteRows : []).filter(isObj).map(x => str(x.track_id,64)));
+  const badgesUnlocked = new Map((Array.isArray(badgeRows) ? badgeRows : []).filter(isObj).map(x => [str(x.badge_key,64), x]));
+  const badgeCatalog = [
+    { key:"early_bat", title_fa:"خفاش تازه‌وارد", title_en:"Early Bat", xp_reward:20 },
+    { key:"streak_3", title_fa:"استریک ۳ روزه", title_en:"3-Day Flame", xp_reward:30 },
+    { key:"streak_7", title_fa:"استریک ۷ روزه", title_en:"7-Day Pro", xp_reward:75 },
+    { key:"cloud_keeper", title_fa:"کلکسیونر ابری", title_en:"Cloud Keeper", xp_reward:40 },
+    { key:"club_1k", title_fa:"باشگاه ۱۰۰۰ XP", title_en:"1K Club", xp_reward:100 },
+    { key:"vip_legend", title_fa:"افسانه VIP", title_en:"VIP Legend", xp_reward:150 },
+  ];
+  const quests = Array.isArray(questRows) && isObj(questRows[0]) ? questRows[0] : {
+    gift_done: dailyClaimed, ai_or_lyrics_done:false, track_done:false, combo_claimed:false,
+  };
+  const shop = (Array.isArray(shopRows) ? shopRows : []).filter(isObj).map(item => {
+    const rawCategory = str(item.category,24).toLowerCase();
+    const category = rawCategory === "premium" ? "vip" : rawCategory === "icon" ? "badge" :
+      rawCategory === "frame" || rawCategory === "banner" ? "theme" : rawCategory;
+    return { ...item, category, owned: owned.has(str(item.id,128)), desc_fa:str(item.subtitle_fa,500), desc_en:str(item.subtitle_en,500) };
+  });
+  const tracks = (Array.isArray(trackRows) ? trackRows : []).filter(isObj).map(track => ({ ...track, is_favorite:favoriteIds.has(str(track.id,64)) }));
+  const leaderboard = (Array.isArray(leaderboardRows) ? leaderboardRows : []).filter(isObj).map((entry,index) => ({
+    id:str(entry.id,64), username:str(entry.username,64), display_name:str(entry.display_name || entry.username || "BatMusic User",80),
+    level:num(entry.level,1), xp_total:num(entry.xp_total), is_vip:entry.is_vip===true,
+    vip_expires_at:entry.vip_expires_at || null, equipped_badge:entry.equipped_badge || null, rank:index+1,
+  }));
+  const myRank = (Array.isArray(rankRows) ? rankRows.length : 0) + 1;
+  const profileData = {
+    id:userId, display_name:str(p.display_name || p.username || telegramUser.first_name || "BatMusic User",80),
+    username:str(p.username,64), email:str(p.email,180), level:Math.floor(num(p.xp_total)/500)+1,
+    xp_total:num(p.xp_total), xp_balance:num(p.xp_balance), is_vip:vipActive,
+    vip_expires_at:expiry || null, equipped_theme:str(p.equipped_theme,64) || "violet",
+    equipped_badge:p.equipped_badge || null, my_rank:myRank,
+    referral_link:"https://t.me/BatMusic_bot?start=ref_" + userId,
+  };
   return {
-    ok: true,
-    linked: true,
-    profile: {
-      id: userId,
-      display_name: str(p.display_name || p.username || telegramUser.first_name || "BatMusic User", 80),
-      username: str(p.username, 64),
-      level: num(p.level, 1),
-      xp_total: num(p.xp_total, num(p.xp)),
-      is_vip: vipActive,
-      streak_days: streakDays,
-    },
-    streak_days: streakDays,
-    daily_claimed: lastClaimDate === today,
-    tracks: Array.isArray(trackRows) ? trackRows : [],
-    shop,
-    shop_items: shop,
-    leaderboard: Array.isArray(leaderboardRows)
-      ? leaderboardRows.map((entry) => {
-        if (!isObj(entry)) return {};
-        return {
-          id: str(entry.id, 64),
-          username: str(entry.username, 64),
-          display_name: str(entry.display_name || entry.username || "BatMusic User", 80),
-          level: num(entry.level, 1),
-          xp_total: num(entry.xp_total),
-          is_vip: entry.is_vip === true,
-        };
-      })
-      : [],
+    ok:true, linked:true, profile:profileData, streak_days:streakDays, daily_claimed:dailyClaimed,
+    next_gift_at:dailyClaimed ? new Date(Date.now() + (86400000 - (Date.now()%86400000))).toISOString() : null,
+    daily_quests:quests,
+    badges:badgeCatalog.map(b => ({...b, unlocked:badgesUnlocked.has(b.key), unlocked_at:badgesUnlocked.get(b.key)?.unlocked_at || null})),
+    tracks, shop, owned_themes:["violet",...inventory.filter(x=>x.item_type==="theme").map(x=>str(x.item_id,128))],
+    owned_badges:inventory.filter(x=>x.item_type==="badge").map(x=>str(x.item_id,128)),
+    leaderboard, language:Array.isArray(settingsRows)&&isObj(settingsRows[0])?str(settingsRows[0].language,2)||"fa":"fa",
   };
 }
 
 async function miniAppClaimGift(telegramUserId: number): Promise<Obj> {
-  const result = await rpc("telegram_claim_daily_gift", {
-    p_telegram_user_id: telegramUserId,
-    p_xp: GIFT_XP,
-  });
-  if (!isObj(result)) throw new Error("gift_failed");
-  if (result.ok === true) {
-    return {
-      ok: true,
-      xp_awarded: num(result.xp_awarded, GIFT_XP),
-      xp_total: num(result.xp_total),
-      streak_days: num(result.streak_days),
-    };
-  }
-  if (result.reason === "already_claimed") return { ok: false, reason: "already_claimed" };
-  if (result.reason === "not_linked") return { ok: false, reason: "not_linked" };
-  return { ok: false, reason: str(result.reason, 80) || "gift_unavailable" };
+  const userId = await linked(telegramUserId);
+  if (!userId) return { ok:false, reason:"not_linked" };
+  const result = await rpc("claim_daily_gift_v2", { p_user_id:userId });
+  return isObj(result) ? result : { ok:false, reason:"gift_failed" };
 }
 
 async function miniAppPlayTrack(telegramUserId: number, body: Obj): Promise<Obj> {
-  const trackId = str(body.track_id || body.id, 64);
-  if (!isUuid(trackId)) return { ok: false, reason: "invalid_track_id" };
-
-  const rows = await db(
-    "telegram_user_tracks?select=id,title,artist,media_type,telegram_file_id&telegram_user_id=eq." +
-      telegramUserId + "&id=eq." + encodeURIComponent(trackId) + "&limit=1",
-  );
-  if (!Array.isArray(rows) || !isObj(rows[0])) return { ok: false, reason: "track_not_found" };
-
-  const track = rows[0];
-  const fileId = str(track.telegram_file_id, 512);
-  if (!fileId) return { ok: false, reason: "track_not_found" };
-
-  const mediaType = str(track.media_type, 16);
-  const method = mediaType === "voice" ? "sendVoice" : mediaType === "document" ? "sendDocument" : "sendAudio";
-  const mediaField = mediaType === "voice" ? "voice" : mediaType === "document" ? "document" : "audio";
-  const payload: Obj = { chat_id: telegramUserId };
-  payload[mediaField] = fileId;
-  if (mediaType === "audio") {
-    payload.title = str(track.title, 64);
-    payload.performer = str(track.artist, 64);
-  }
-  await tg(method, payload);
-  return { ok: true, sent: true, track_id: trackId };
+  const userId = await linked(telegramUserId);
+  if (!userId) return { ok:false, reason:"not_linked" };
+  const trackId = str(body.track_id || body.id,64);
+  if (!isUuid(trackId)) return { ok:false, reason:"invalid_track_id" };
+  const rows = await db("telegram_user_tracks?select=id,title,artist,media_type,telegram_file_id&telegram_user_id=eq." + telegramUserId + "&id=eq." + encodeURIComponent(trackId) + "&limit=1");
+  if (!Array.isArray(rows) || !isObj(rows[0])) return { ok:false, reason:"track_not_found" };
+  const track=rows[0]; const fileId=str(track.telegram_file_id,512);
+  if(!fileId) return {ok:false,reason:"track_not_found"};
+  const mediaType=str(track.media_type,16);
+  const method=mediaType==="voice"?"sendVoice":mediaType==="document"?"sendDocument":"sendAudio";
+  const mediaField=mediaType==="voice"?"voice":mediaType==="document"?"document":"audio";
+  const payload:Obj={chat_id:telegramUserId}; payload[mediaField]=fileId;
+  if(mediaType==="audio"){payload.title=str(track.title,64);payload.performer=str(track.artist,64);}
+  await tg(method,payload);
+  const reward=await rpc("award_play_track_xp",{p_user_id:userId,p_track_id:trackId});
+  return {ok:true,sent:true,track_id:trackId,xp_awarded:isObj(reward)?num(reward.xp_awarded):0,
+    xp_total:isObj(reward)?num(reward.xp_total):undefined,xp_balance:isObj(reward)?num(reward.xp_balance):undefined,
+    cooldown:isObj(reward)?reward.cooldown===true:false,cap_reached:isObj(reward)?reward.cap_reached===true:false};
 }
 
-async function miniAppAskAi(body: Obj): Promise<Obj> {
-  const prompt = str(body.prompt, 3500);
-  if (!prompt) return { ok: false, reason: "prompt_required" };
-  const result = await callFunction("bat-ai", {
-    prompt,
-    max_tokens: 1024,
-    provider: "auto",
-    system: "You are BatAI, the music assistant inside BatMusic. Reply in the user's language. Be helpful, safe, and concise. Never claim to perform actions that were not performed.",
-  });
-  if (isObj(result)) {
-    const choices = Array.isArray(result.choices) ? result.choices : [];
-    const first = choices[0];
-    const choiceReply = isObj(first) && isObj(first.message) ? str(first.message.content, 3800) : "";
-    const reply = choiceReply || str(result.reply || result.response || result.message, 3800);
-    if (reply) return { ok: true, reply };
+async function miniAppAskAi(userId: string, body: Obj): Promise<Obj> {
+  const prompt=str(body.prompt,3500);
+  if(prompt.length<4) return {ok:false,reason:"prompt_too_short"};
+  const result=await callFunction("bat-ai",{prompt,max_tokens:1024,provider:"auto",
+    system:"You are BatAI, the music assistant inside BatMusic. Reply in the user's language. Be helpful, safe, and concise. Never claim to perform actions that were not performed."});
+  let reply="";
+  if(isObj(result)){
+    const choices=Array.isArray(result.choices)?result.choices:[];
+    const first=choices[0];
+    reply=(isObj(first)&&isObj(first.message)?str(first.message.content,3800):"") || str(result.reply||result.response||result.message,3800);
   }
-  return { ok: false, reason: "ai_unavailable" };
+  if(!reply) return {ok:false,reason:"ai_unavailable"};
+  let reward:Obj={};
+  try{reward=await awardXP(userId,"miniapp","ask_ai",5,"ask_ai:"+crypto.randomUUID(),3,{prompt_length:prompt.length});}catch{}
+  return {ok:true,reply,xp_awarded:num(reward.xp_awarded),xp_total:reward.xp_total,xp_balance:reward.xp_balance,newly_unlocked_badges:reward.newly_unlocked_badges||[]};
 }
 
-async function miniAppGetLyrics(body: Obj): Promise<Obj> {
-  const artist = str(body.artist || body.artist_name, 120);
-  const title = str(body.title || body.track_name, 120);
-  if (!artist || !title) return { ok: false, reason: "artist_and_title_required" };
-
-  const result = await callFunction("bat-lyrics", {
-    action: "get",
-    artistName: artist,
-    trackName: title,
-  });
-  if (!isObj(result) || result.ok !== true) {
-    return { ok: false, reason: "lyrics_not_found" };
-  }
-  const track = isObj(result.track) ? result.track : result;
-  const lyrics = str(track.plainLyrics || track.syncedLyrics || result.plainLyrics || result.syncedLyrics, 12000);
-  return lyrics ? { ok: true, lyrics } : { ok: false, reason: "lyrics_not_found" };
+async function miniAppGetLyrics(userId: string, body: Obj): Promise<Obj> {
+  const artist=str(body.artist||body.artist_name,120), title=str(body.title||body.track_name,120);
+  if(!artist||!title) return {ok:false,reason:"artist_and_title_required"};
+  let result:unknown=null; let lyricsText="";
+  try{
+    result=await callFunction("bat-lyrics",{action:"get",artistName:artist,trackName:title});
+    if(isObj(result)){
+      const tr=isObj(result.track)?result.track:result;
+      lyricsText=str(tr.plainLyrics||tr.syncedLyrics||result.plainLyrics||result.syncedLyrics,12000);
+    }
+    if(!lyricsText){
+      result=await callFunction("bat-lyrics",{action:"search",query:title+" "+artist,trackName:title,artistName:artist});
+      const candidates=extractLyricsTracks(result);
+      const first=candidates.find(x=>x.plainLyrics||x.syncedLyrics);
+      if(first) lyricsText=str(first.plainLyrics||first.syncedLyrics,12000);
+    }
+  }catch{return {ok:false,reason:"lyrics_unavailable"};}
+  if(!lyricsText) return {ok:false,reason:"lyrics_not_found"};
+  let reward:Obj={};
+  try{reward=await awardXP(userId,"miniapp","get_lyrics",5,"get_lyrics:"+crypto.randomUUID(),2,{artist,title});}catch{}
+  return {ok:true,lyrics:lyricsText,xp_awarded:num(reward.xp_awarded),xp_total:reward.xp_total,xp_balance:reward.xp_balance,newly_unlocked_badges:reward.newly_unlocked_badges||[]};
 }
 
 async function miniAppBuyShopItem(telegramUserId: number, body: Obj): Promise<Obj> {
-  const userId = await linked(telegramUserId);
-  if (!userId) return { ok: false, reason: "not_linked" };
-  const itemId = str(body.item_id || body.id, 128);
-  if (!itemId) return { ok: false, reason: "item_id_required" };
-
-  const result = await rpc("telegram_purchase_shop_item", {
-    p_user_id: userId,
-    p_item_id: itemId,
-  });
-  if (!isObj(result)) return { ok: false, reason: "purchase_failed" };
-  return {
-    ...result,
-    ok: result.ok === true,
-    xp_total: num(result.xp_total),
-  };
+  const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
+  const itemId=str(body.item_id||body.id,128); if(!itemId) return {ok:false,reason:"item_id_required"};
+  const result=await rpc("purchase_shop_item_atomic",{p_user_id:userId,p_item_id:itemId});
+  return isObj(result)?result:{ok:false,reason:"purchase_failed"};
+}
+async function miniAppClaimQuest(telegramUserId:number):Promise<Obj>{
+  const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
+  const result=await rpc("claim_daily_combo_quest",{p_user_id:userId});
+  return isObj(result)?result:{ok:false,reason:"quest_failed"};
+}
+async function miniAppToggleFavorite(telegramUserId:number,body:Obj):Promise<Obj>{
+  const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
+  const trackId=str(body.track_id||body.id,64); if(!isUuid(trackId)) return {ok:false,reason:"invalid_track_id"};
+  const result=await rpc("toggle_favorite_track",{p_user_id:userId,p_track_id:trackId,p_telegram_user_id:telegramUserId});
+  return isObj(result)?result:{ok:false,reason:"favorite_failed"};
+}
+async function miniAppEquipItem(telegramUserId:number,body:Obj):Promise<Obj>{
+  const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
+  const itemType=str(body.item_type,16), itemValue=str(body.item_value||body.item_id,128);
+  const result=await rpc("equip_user_item",{p_user_id:userId,p_item_type:itemType,p_item_value:itemValue});
+  return isObj(result)?result:{ok:false,reason:"equip_failed"};
+}
+async function miniAppUpdateSettings(telegramUserId:number,body:Obj):Promise<Obj>{
+  const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
+  const language=str(body.language,2); if(language!=="fa"&&language!=="en") return {ok:false,reason:"invalid_language"};
+  await db("user_settings?user_id=eq."+encodeURIComponent(userId),{method:"PATCH",body:JSON.stringify({language})});
+  return {ok:true,language};
+}
+async function miniAppXpHistory(telegramUserId:number):Promise<Obj>{
+  const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
+  const rows=await db("xp_events?select=id,source,action_type,xp_delta,balance_delta,meta,created_at&user_id=eq."+encodeURIComponent(userId)+"&order=created_at.desc&limit=20");
+  return {ok:true,events:Array.isArray(rows)?rows:[]};
 }
 
 async function handleMiniAppRequest(body: Obj): Promise<Response> {
-  if (!TOKEN) return response({ ok: false, error: "server_not_configured" }, 503);
-  const initData = str(body.init_data || body.initData, 16384);
-  const telegramUser = await verifyTelegramInitData(initData);
-  if (!telegramUser) return response({ ok: false, error: "invalid_or_expired_init_data" }, 401);
-
-  try {
-    if (!await miniAppRateLimit(telegramUser.id)) {
-      return response({ ok: false, error: "rate_limited" }, 429);
+  if(!TOKEN) return response({ok:false,error:"server_not_configured"},503);
+  const initData=str(body.init_data||body.initData,16384);
+  const telegramUser=await verifyTelegramInitData(initData);
+  if(!telegramUser) return response({ok:false,error:"invalid_or_expired_init_data"},401);
+  try{if(!await miniAppRateLimit(telegramUser.id)) return response({ok:false,error:"rate_limited"},429);}
+  catch{return response({ok:false,error:"temporarily_unavailable"},503);}
+  const action=str(body.miniapp_action,40).toLowerCase();
+  try{
+    switch(action){
+      case "bootstrap": case "profile": return response(await miniAppBootstrap(telegramUser));
+      case "claim_gift": case "claim_daily_gift": return response(await miniAppClaimGift(telegramUser.id));
+      case "claim_quest": return response(await miniAppClaimQuest(telegramUser.id));
+      case "play_track": return response(await miniAppPlayTrack(telegramUser.id,body));
+      case "toggle_favorite": return response(await miniAppToggleFavorite(telegramUser.id,body));
+      case "ask_ai": {const uid=await linked(telegramUser.id);if(!uid)return response({ok:false,reason:"not_linked"});return response(await miniAppAskAi(uid,body));}
+      case "get_lyrics": {const uid=await linked(telegramUser.id);if(!uid)return response({ok:false,reason:"not_linked"});return response(await miniAppGetLyrics(uid,body));}
+      case "buy_shop_item": return response(await miniAppBuyShopItem(telegramUser.id,body));
+      case "equip_item": return response(await miniAppEquipItem(telegramUser.id,body));
+      case "update_settings": return response(await miniAppUpdateSettings(telegramUser.id,body));
+      case "xp_history": return response(await miniAppXpHistory(telegramUser.id));
+      case "tracks": {const uid=await linked(telegramUser.id);if(!uid)return response({ok:false,reason:"not_linked"});const data=await miniAppBootstrap(telegramUser);return response({ok:true,tracks:isObj(data)&&Array.isArray(data.tracks)?data.tracks:[]});}
+      case "shop": {const data=await miniAppBootstrap(telegramUser);return response({ok:true,shop:isObj(data)&&Array.isArray(data.shop)?data.shop:[]});}
+      case "leaderboard": {const data=await miniAppBootstrap(telegramUser);return response({ok:true,leaderboard:isObj(data)&&Array.isArray(data.leaderboard)?data.leaderboard:[]});}
+      default:return response({ok:false,error:"unsupported_miniapp_action"},400);
     }
-  } catch {
-    return response({ ok: false, error: "temporarily_unavailable" }, 503);
-  }
-
-  const action = str(body.miniapp_action, 40).toLowerCase();
-  try {
-    switch (action) {
-      case "bootstrap":
-      case "profile":
-        return response(await miniAppBootstrap(telegramUser));
-      case "claim_gift":
-      case "claim_daily_gift":
-        return response(await miniAppClaimGift(telegramUser.id));
-      case "play_track":
-        if (!await linked(telegramUser.id)) return response({ ok: false, reason: "not_linked" });
-        return response(await miniAppPlayTrack(telegramUser.id, body));
-      case "ask_ai":
-        if (!await linked(telegramUser.id)) return response({ ok: false, reason: "not_linked" });
-        return response(await miniAppAskAi(body));
-      case "get_lyrics":
-        if (!await linked(telegramUser.id)) return response({ ok: false, reason: "not_linked" });
-        return response(await miniAppGetLyrics(body));
-      case "buy_shop_item":
-        return response(await miniAppBuyShopItem(telegramUser.id, body));
-      case "tracks": {
-        if (!await linked(telegramUser.id)) return response({ ok: false, reason: "not_linked" });
-        const rows = await db("telegram_user_tracks?select=id,title,artist,duration,media_type,created_at&telegram_user_id=eq." +
-          telegramUser.id + "&order=created_at.desc&limit=50");
-        return response({ ok: true, tracks: Array.isArray(rows) ? rows : [] });
-      }
-      case "shop": {
-        const rows = await db("shop_items?select=id,category,title_fa,title_en,subtitle_fa,subtitle_en,xp_price,accent_hex,secondary_hex,surface_tint_hex,remote_url,tags_fa,tags_en,rarity_fa,rarity_en,is_featured,premium_days,plan_code&order=category.asc&limit=100");
-        return response({ ok: true, shop_items: Array.isArray(rows) ? rows : [] });
-      }
-      case "leaderboard": {
-        const rows = await db("profiles?select=id,username,display_name,level,xp_total,is_vip,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc&limit=10");
-        return response({ ok: true, leaderboard: Array.isArray(rows) ? rows : [] });
-      }
-      default:
-        return response({ ok: false, error: "unsupported_miniapp_action" }, 400);
-    }
-  } catch (error) {
-    const code = error instanceof Error ? error.message : "unknown";
-    console.error("[bat-telegram-bot] miniapp_action_failed", { action, telegramUserId: telegramUser.id, code: code.slice(0, 80) });
-    return response({ ok: false, error: "temporarily_unavailable" }, 503);
+  }catch(error){
+    const code=error instanceof Error?error.message:"unknown";
+    console.error("[bat-telegram-bot] miniapp_action_failed",{action,telegramUserId:telegramUser.id,code:code.slice(0,80)});
+    return response({ok:false,error:"temporarily_unavailable"},503);
   }
 }
 
