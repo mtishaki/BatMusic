@@ -147,6 +147,16 @@ async function db(path: string, init: RequestInit = {}): Promise<unknown> {
   }
   return data;
 }
+async function dbCount(path:string):Promise<number>{
+  const r=await fetchTimeout(URL_BASE+"/rest/v1/"+path,{
+    method:"HEAD",
+    headers:{apikey:SERVICE,Authorization:"Bearer "+SERVICE,Prefer:"count=exact",Range:"0-0"},
+  });
+  if(!r.ok) throw new Error("database_count_error");
+  const range=r.headers.get("content-range")||"";
+  const total=Number(range.split("/")[1]);
+  return Number.isFinite(total)?total:0;
+}
 async function rpc(name: string, args: Obj): Promise<unknown> {
   return await db("rpc/" + name, { method: "POST", body: JSON.stringify(args) });
 }
@@ -1357,11 +1367,11 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const today = utcDayKey();
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   // Keep the first paint lightweight; collections load only when their tabs open.
-  const [claimRows, badgeRows, questRows, rankRows, settingsRows] = await Promise.all([
+  const [claimRows, badgeRows, questRows, rankCount, settingsRows] = await Promise.all([
     db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." + telegramUser.id + "&order=claim_date.desc&limit=1"),
     db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)),
     db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1"),
-    db("profiles?select=id,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&or=(xp_total.gt." + num(p.xp_total) + ",and(xp_total.eq." + num(p.xp_total) + ",id.lt." + encodeURIComponent(userId) + "))"),
+    dbCount("profiles?select=id,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&or=(xp_total.gt." + num(p.xp_total) + ",and(xp_total.eq." + num(p.xp_total) + ",id.lt." + encodeURIComponent(userId) + "))"),
     db("user_settings?select=language&user_id=eq." + encodeURIComponent(userId) + "&limit=1"),
   ]);
   const lastClaim = Array.isArray(claimRows) && isObj(claimRows[0]) ? claimRows[0] : null;
@@ -1382,7 +1392,7 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const quests = Array.isArray(questRows) && isObj(questRows[0]) ? questRows[0] : {
     gift_done: dailyClaimed, ai_or_lyrics_done:false, track_done:false, combo_claimed:false,
   };
-  const myRank = (Array.isArray(rankRows) ? rankRows.length : 0) + 1;
+  const myRank = num(rankCount) + 1;
   const profileData = {
     id:userId, display_name:str(p.display_name || p.username || telegramUser.first_name || "BatMusic User",80),
     username:str(p.username,64), email:str(p.email,180), level:Math.floor(num(p.xp_total)/500)+1,
