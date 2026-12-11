@@ -1,344 +1,193 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>BatMusic Mini App</title>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#080a0f">
+  <title>BatMusic — Telegram Mini App</title>
+  <link rel="stylesheet" href="./styles.css">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <style>
-    :root {
-      --bg: #080a0f;
-      --card: rgba(255, 255, 255, 0.06);
-      --border: rgba(255, 255, 255, 0.14);
-      --text: #f8fafc;
-      --muted: #94a3b8;
-      --accent: #8b5cf6;
-      --accent-2: #38bdf8;
-      --gold: #fbbf24;
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
-    body {
-      background: radial-gradient(circle at top, #17152b 0%, var(--bg) 55%);
-      color: var(--text);
-      min-height: 100vh;
-      padding: 16px 16px 88px;
-    }
-    .header {
-      display: flex; align-items: center; justify-content: space-between;
-      margin-bottom: 16px;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .logo {
-      width: 42px; height: 42px; border-radius: 14px;
-      background: linear-gradient(135deg, var(--accent), var(--accent-2));
-      display: grid; place-items: center; font-size: 20px; font-weight: 700;
-    }
-    .lang-btn {
-      background: var(--card); border: 1px solid var(--border); color: var(--text);
-      padding: 6px 12px; border-radius: 999px; font-size: 12px; cursor: pointer;
-    }
-    .card {
-      background: var(--card); border: 1px solid var(--border);
-      backdrop-filter: blur(14px); border-radius: 20px; padding: 16px; margin-bottom: 14px;
-    }
-    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-    .pill {
-      background: rgba(139, 92, 246, 0.22); border: 1px solid rgba(139, 92, 246, 0.5);
-      color: #ddd6fe; padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
-    }
-    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 14px; text-align: center; }
-    .stat-box { background: rgba(255,255,255,0.04); border-radius: 14px; padding: 10px 6px; }
-    .stat-val { font-size: 17px; font-weight: 700; color: #fff; }
-    .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .btn {
-      width: 100%; border: none; border-radius: 14px; padding: 12px 14px;
-      font-size: 14px; font-weight: 700; cursor: pointer; margin-top: 12px;
-      background: linear-gradient(135deg, var(--accent), #6d28d9); color: #fff;
-    }
-    .btn:disabled { opacity: 0.55; cursor: default; }
-    .section-title { font-size: 15px; font-weight: 700; margin-bottom: 10px; display: flex; align-items: center; gap: 6px; }
-    .list-item {
-      display: flex; align-items: center; justify-content: space-between;
-      padding: 10px 12px; border-radius: 14px; background: rgba(255,255,255,0.04);
-      margin-bottom: 8px;
-    }
-    .item-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-    .mini-btn {
-      background: rgba(56, 189, 248, 0.18); border: 1px solid rgba(56, 189, 248, 0.45);
-      color: #bae6fd; padding: 6px 12px; border-radius: 10px; font-size: 12px; font-weight: 600; cursor: pointer;
-    }
-    .ai-box { display: flex; gap: 8px; margin-top: 8px; }
-    .ai-input {
-      flex: 1; background: rgba(255,255,255,0.07); border: 1px solid var(--border);
-      border-radius: 12px; padding: 10px 12px; color: #fff; font-size: 13px; outline: none;
-    }
-    .ai-reply { font-size: 13px; line-height: 1.6; color: #e2e8f0; margin-top: 10px; white-space: pre-wrap; }
-    .tabs {
-      position: fixed; bottom: 0; left: 0; right: 0;
-      background: rgba(8, 10, 15, 0.92); backdrop-filter: blur(16px);
-      border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, 1fr);
-      padding: 8px 6px 14px;
-    }
-    .tab {
-      background: none; border: none; color: var(--muted); font-size: 11px;
-      display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer;
-    }
-    .tab.active { color: #fff; font-weight: 700; }
-    .tab span { font-size: 18px; }
-    .hidden { display: none; }
-    .toast {
-      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
-      background: #1e293b; border: 1px solid var(--accent-2); color: #fff;
-      padding: 8px 16px; border-radius: 999px; font-size: 12px; z-index: 99;
-    }
-  </style>
+  <script defer src="./app.js"></script>
 </head>
 <body>
-  <div id="toast" class="toast hidden"></div>
+  <div class="ambient-bg" aria-hidden="true"><div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <div class="header">
-    <div class="brand">
-      <div class="logo">🦇</div>
-      <div>
-        <div style="font-weight:800;font-size:16px;">BatMusic</div>
-        <div id="subHeader" style="font-size:11px;color:var(--muted);">Telegram Mini App</div>
+  <main class="app-shell">
+    <header class="top-bar">
+      <div class="brand-group">
+        <div class="brand-logo">🦇</div>
+        <div class="brand-meta"><div class="brand-title-row"><span class="brand-name">BatMusic</span><span id="connBadge" class="conn-badge">...</span></div><div id="brandSub" class="brand-sub">دنیای موسیقی تو</div></div>
       </div>
-    </div>
-    <button id="langToggle" class="lang-btn">EN / FA</button>
-  </div>
-
-  <!-- Tab 1: Home / Profile -->
-  <div id="view-home">
-    <div class="card">
-      <div class="row">
-        <div>
-          <div id="userName" style="font-size:18px;font-weight:800;">...</div>
-          <div id="userHandle" class="item-sub">@BatMusic_bot</div>
-        </div>
-        <div id="userLevel" class="pill">Lv 1</div>
+      <div class="top-actions">
+        <button id="themeBtn" class="icon-pill" type="button" aria-label="Change theme">🎨</button>
+        <button id="langToggle" class="lang-pill" type="button">EN</button>
+        <button id="settingsBtn" class="icon-pill" type="button" aria-label="Settings">⚙️</button>
       </div>
+    </header>
 
-      <div class="stats">
-        <div class="stat-box">
-          <div id="statXp" class="stat-val">0</div>
-          <div id="lblXp" class="stat-lbl">امتیاز XP</div>
+    <section id="statusBanner" class="status-banner hidden">
+      <div><strong id="statusBannerTitle"></strong><p id="statusBannerDesc"></p></div>
+      <button id="statusBannerAction" class="btn-chip-accent" type="button"></button>
+    </section>
+
+    <section id="view-home" class="view active">
+      <article class="card hero-card">
+        <div class="hero-top">
+          <div id="avatarWrap" class="avatar-wrap"><div class="avatar-circle" id="avatarInitial">B</div><span id="vipCrown" class="vip-crown hidden">👑</span></div>
+          <div class="hero-identity">
+            <div id="greetingText" class="greeting-text">خوش برگشتی</div>
+            <div id="userName" class="hero-name">BatMusic</div>
+            <div class="hero-sub-row"><span id="userHandle" class="hero-handle">@BatMusic_bot</span><span id="vipBadge" class="badge-pill badge-free">Free</span></div>
+          </div>
+          <div class="level-badge"><span class="level-lbl">LEVEL</span><span id="userLevel" class="level-num">1</span></div>
         </div>
-        <div class="stat-box">
-          <div id="statStreak" class="stat-val">0</div>
-          <div id="lblStreak" class="stat-lbl">استمرار</div>
+        <div class="xp-progress-block">
+          <div class="xp-progress-meta"><span id="xpProgressLabel">پیشرفت تا سطح بعدی</span><span id="xpProgressNumbers" class="mono">0 / 500 XP</span></div>
+          <div class="progress-track"><div id="xpProgressFill" class="progress-fill" style="width:0%"></div></div>
         </div>
-        <div class="stat-box">
-          <div id="statVip" class="stat-val">Free</div>
-          <div id="lblVip" class="stat-lbl">اشتراک</div>
+        <div class="stats-bento">
+          <div class="stat-tile"><span class="stat-icon">⚡</span><div id="statXp" class="stat-value mono">0</div><div id="lblXp" class="stat-label">XP کل</div></div>
+          <div class="stat-tile"><span class="stat-icon">🔥</span><div id="statStreak" class="stat-value mono">0</div><div id="lblStreak" class="stat-label">استریک</div></div>
+          <div class="stat-tile"><span class="stat-icon">🎵</span><div id="statTracks" class="stat-value mono">0</div><div id="lblTracksCount" class="stat-label">آهنگ ابری</div></div>
+          <div class="stat-tile"><span class="stat-icon">🏆</span><div id="statRank" class="stat-value mono">—</div><div id="lblRankPos" class="stat-label">رتبه شما</div></div>
         </div>
-      </div>
+      </article>
 
-      <button id="giftBtn" class="btn">🎁 دریافت هدیه روزانه (+25 XP)</button>
+      <article class="card gift-card">
+        <div class="gift-content"><div class="gift-icon-box">🎁</div><div><div id="giftTitle" class="section-title">هدیه روزانه BatMusic</div><p id="giftDesc" class="muted-text">هر روز هدیه بگیر و استریک را حفظ کن.</p></div></div>
+        <button id="giftBtn" class="btn-primary" type="button"><span id="giftBtnText">🎁 دریافت هدیه روزانه (+25 XP)</span></button>
+      </article>
+
+      <article class="card">
+        <div class="section-header"><div><div class="section-title">📅 مأموریت‌های روزانه</div><div class="muted-text">هر سه مأموریت را کامل کن و ۳۰ XP اضافه بگیر.</div></div></div>
+        <div class="quest-row"><label><input id="questGift" type="checkbox" disabled> <span>دریافت هدیه روزانه</span></label></div>
+        <div class="quest-row"><label><input id="questAi" type="checkbox" disabled> <span>استفاده از BatAI یا Lyrics</span></label></div>
+        <div class="quest-row"><label><input id="questTrack" type="checkbox" disabled> <span>ارسال یا ذخیره آهنگ ابری</span></label></div>
+        <button id="claimQuestBtn" class="btn-secondary" type="button" disabled>دریافت پاداش ترکیبی +30 XP</button>
+      </article>
+
+      <article class="card">
+        <div class="section-title">🤝 دعوت دوستان</div>
+        <p class="muted-text">پس از ثبت‌نام و اتصال واقعی دوستت، پاداش دعوت فعال می‌شود.</p>
+        <input id="referralLinkInput" class="field-input" type="text" readonly value="">
+        <div class="row"><button id="copyReferralBtn" class="btn-chip" type="button">کپی لینک</button><button id="shareReferralBtn" class="btn-chip-accent" type="button">اشتراک در تلگرام</button></div>
+      </article>
+
+      <section class="card">
+        <div id="quickTitle" class="section-title">دسترسی سریع</div>
+        <div class="quick-grid">
+          <button class="quick-tile" data-jump="ai" type="button"><span class="quick-ic ic-violet">🤖</span><span id="qAiTitle">BatAI</span><small id="qAiSub">دستیار هوشمند موسیقی</small></button>
+          <button class="quick-tile" data-jump="lyrics" type="button"><span class="quick-ic ic-cyan">📝</span><span id="qLyricsTitle">Lyrics</span><small id="qLyricsSub">جستجوی متن آهنگ</small></button>
+          <button class="quick-tile" data-jump="tracks" type="button"><span class="quick-ic ic-pink">🎵</span><span id="qTracksTitle">کتابخانه ابری</span><small id="qTracksSub">آهنگ‌های ذخیره‌شده</small></button>
+          <button class="quick-tile" data-jump="shop" type="button"><span class="quick-ic ic-gold">🛍️</span><span id="qShopTitle">فروشگاه XP</span><small id="qShopSub">آیتم‌ها و VIP</small></button>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="section-header"><div><div id="badgesTitle" class="section-title">نشان‌ها و دستاوردها</div><div id="badgesCount" class="muted-text">0 / 0</div></div></div>
+        <div id="badgesGrid" class="badges-grid"></div>
+      </section>
+
+      <section class="card">
+        <div class="section-header"><div id="recentTracksTitle" class="section-title">آخرین آهنگ‌های ابری</div><button id="seeAllTracksBtn" class="link-btn" data-jump="tracks" type="button">مشاهده همه</button></div>
+        <div id="homeTracksPreview" class="track-list"></div>
+      </section>
+      <section class="card"><div id="moodsTitle" class="section-title">حال‌وهوای پیشنهادی BatMusic</div><div id="moodsStrip" class="moods-strip"></div></section>
+    </section>
+
+    <section id="view-tracks" class="view">
+      <section class="card">
+        <div class="section-header"><div id="tracksTitle" class="section-title">کتابخانه ابری تلگرام</div><button id="refreshTracksBtn" class="btn-chip" type="button">بروزرسانی</button></div>
+        <p id="tracksHint" class="muted-text">فایل صوتی را به ربات بفرست تا در این کتابخانه ذخیره شود.</p>
+        <div class="search-shell"><span class="search-ic">⌕</span><input id="trackSearchInput" class="search-input" type="search" placeholder="جستجوی آهنگ یا خواننده"></div>
+        <div id="trackFilters" class="chip-row"><button id="fltAll" class="filter-chip active" data-filter="all" type="button">همه</button><button id="fltFav" class="filter-chip" data-filter="favorites" type="button">موردعلاقه‌ها</button><button id="fltRecent" class="filter-chip" data-filter="recent" type="button">تازه‌ها</button></div>
+        <div id="tracksList" class="track-list"></div>
+      </section>
+    </section>
+
+    <section id="view-ai" class="view">
+      <section class="card">
+        <div class="segmented-control"><button id="segAiBtn" class="seg-btn active" type="button">✨ دستیار BatAI</button><button id="segLyricsBtn" class="seg-btn" type="button">📝 متن آهنگ</button></div>
+        <div id="panel-ai-chat">
+          <div class="ai-header"><div class="ai-orb">🦇</div><div><div id="aiTitle" class="section-title">دستیار هوشمند BatAI</div><div id="aiSub" class="muted-text">پیشنهاد آهنگ، پلی‌لیست و تحلیل موسیقی</div></div></div>
+          <div id="aiPromptChips" class="prompt-chips"></div>
+          <div id="aiMessages" class="chat-feed"></div>
+          <form id="aiForm" class="chat-composer"><input id="aiPrompt" class="composer-input" type="text" minlength="4" maxlength="3500" placeholder="از BatAI بپرس..." required><button class="btn-send" type="submit">ارسال</button></form>
+        </div>
+        <div id="panel-lyrics" class="hidden">
+          <div id="lyricsTitle" class="section-title">جستجوی متن آهنگ</div><p id="lyricsDesc" class="muted-text">نام خواننده و آهنگ را وارد کن.</p>
+          <form id="lyricsForm" class="lyrics-form"><input id="lyricsArtist" class="field-input" type="text" placeholder="نام خواننده" required><input id="lyricsSong" class="field-input" type="text" placeholder="نام آهنگ" required><button id="lyricsSearchBtn" class="btn-primary" type="submit">🔍 دریافت متن آهنگ</button></form>
+          <div id="lyricsResultBox" class="lyrics-output hidden"><div class="lyrics-output-head"><strong id="lyricsResultTitle"></strong><button id="copyLyricsBtn" class="btn-chip" type="button">کپی</button></div><pre id="lyricsResultText" class="lyrics-pre"></pre></div>
+        </div>
+      </section>
+    </section>
+
+    <section id="view-shop" class="view">
+      <section class="card shop-balance-card">
+        <div><div id="shopBalLabel" class="muted-text">موجودی قابل خرج</div><div class="shop-balance-val"><span id="shopXpBalance">0</span> <small class="xp-unit">XP</small></div></div>
+        <button id="shopClaimShortcut" class="btn-chip-accent" type="button">+25 XP روزانه</button>
+      </section>
+      <section class="card">
+        <div id="shopFilters" class="chip-row"><button id="shopCatAll" class="filter-chip active" data-cat="all" type="button">همه</button><button id="shopCatTheme" class="filter-chip" data-cat="theme" type="button">تم</button><button id="shopCatBadge" class="filter-chip" data-cat="badge" type="button">نشان</button><button id="shopCatVip" class="filter-chip" data-cat="vip" type="button">VIP</button></div>
+        <div id="shopGrid" class="shop-grid"></div>
+      </section>
+      <section class="card vip-card"><div class="vip-card-head"><span class="vip-icon">👑</span><div><div id="vipPerksTitle" class="section-title">امکانات VIP</div><div id="vipPerksSub" class="muted-text">هماهنگ در BatMusic</div></div></div><ul id="vipPerksList" class="perks-list"></ul></section>
+    </section>
+
+    <section id="view-rank" class="view">
+      <section class="card"><div id="rankTitle" class="section-title">🏆 برترین‌های BatMusic</div><div id="podiumWrap" class="podium-wrap"></div><div id="rankList" class="rank-list"></div><div id="yourRankBar" class="your-rank-bar hidden"></div></section>
+    </section>
+
+    <nav class="bottom-nav" aria-label="Main navigation">
+      <button class="nav-btn active" data-tab="home" type="button"><span>🏠</span><span id="tabHome" class="nav-lbl">خانه</span></button>
+      <button class="nav-btn" data-tab="tracks" type="button"><span>🎵</span><span id="tabTracks" class="nav-lbl">کتابخانه</span></button>
+      <button class="nav-btn" data-tab="ai" type="button"><span>🤖</span><span id="tabAi" class="nav-lbl">BatAI</span></button>
+      <button class="nav-btn" data-tab="shop" type="button"><span>🛍️</span><span id="tabShop" class="nav-lbl">فروشگاه</span></button>
+      <button class="nav-btn" data-tab="rank" type="button"><span>🏆</span><span id="tabRank" class="nav-lbl">برترین‌ها</span></button>
+    </nav>
+  </main>
+
+  <aside id="miniPlayer" class="mini-player hidden">
+    <div id="miniCover" class="mini-cover">🎵</div><div class="mini-player-main"><div id="miniTitle" class="mini-title">—</div><div id="miniArtist" class="mini-artist">—</div><div class="mini-progress-bar"><div id="miniProgressFill" class="mini-progress-fill"></div></div></div>
+    <div id="miniEq" class="eq-bars"><i></i><i></i><i></i></div><div class="mini-controls"><button id="miniPlayBtn" class="player-circle-btn" type="button">▶</button><button id="miniSendBtn" class="player-send-btn" type="button">✈</button></div>
+    <button id="openFullPlayer" class="icon-pill" type="button">⤢</button>
+  </aside>
+
+  <section id="playerModal" class="sheet-overlay hidden">
+    <div class="sheet-card"><div class="sheet-top-bar"><span id="fpHeader">در حال پخش از BatMusic</span><button id="closePlayerModal" class="icon-close" type="button">✕</button></div>
+      <div id="fpArtwork" class="fp-artwork"><div class="fp-disc"></div><div id="fpVisualizer" class="fp-visualizer"></div></div>
+      <div class="fp-info"><div id="fpTitle" class="fp-title">—</div><div id="fpArtist" class="fp-artist">—</div></div>
+      <div class="fp-times"><span id="fpCurrentTime">0:00</span><span id="fpTotalTime">0:00</span></div><input id="fpRange" type="range" min="0" max="100" value="0">
+      <div class="fp-controls"><button id="fpPrevBtn" class="fp-sec-btn" type="button">⏮</button><button id="fpPlayBtn" class="fp-main-btn" type="button">▶</button><button id="fpNextBtn" class="fp-sec-btn" type="button">⏭</button></div>
+      <div class="fp-actions-row"><button id="fpFavBtn" class="btn-chip" type="button">♡</button><button id="fpSendChatBtn" class="btn-primary" type="button">✈ ارسال فایل در تلگرام</button><button id="fpFindLyricsBtn" class="btn-chip" type="button">📝 Lyrics</button></div>
+      <p class="muted-text">پخش این بخش فقط پیش‌نمایش رابط است؛ برای پخش واقعی، فایل را در چت تلگرام ارسال کن.</p>
     </div>
+  </section>
 
-    <div class="card">
-      <div id="aiTitle" class="section-title">🤖 دستیار هوشمند BatAI</div>
-      <div class="ai-box">
-        <input id="aiPrompt" class="ai-input" placeholder="پیشنهاد آهنگ یا سوال..." />
-        <button id="aiSend" class="mini-btn">ارسال</button>
-      </div>
-      <div id="aiReply" class="ai-reply"></div>
+  <section id="settingsModal" class="sheet-overlay hidden">
+    <div class="sheet-card"><div class="sheet-top-bar"><strong id="settingsTitle">حساب و تنظیمات</strong><button id="closeSettingsModal" class="icon-close" type="button">✕</button></div>
+      <div class="settings-section"><div id="accStatusTitle" class="settings-lbl">وضعیت اتصال</div><div id="accStatusCard" class="acc-box"></div></div>
+      <div class="settings-section"><div class="settings-lbl">ایمیل ورود</div><div id="accountEmail" class="muted-text">—</div></div>
+      <div class="settings-section"><div class="settings-lbl">انقضای VIP</div><div id="accountVipExpiry" class="muted-text">—</div></div>
+      <div class="settings-section"><div class="settings-lbl">XP کل / قابل خرج</div><div class="row"><span id="accountXpTotal">0</span><span id="accountXpBalance">0</span></div></div>
+      <div class="settings-section"><div class="settings-lbl">لینک دعوت</div><input id="referralLinkInput" class="field-input" type="text" readonly><div class="row"><button id="copyReferralBtn" class="btn-chip" type="button">کپی</button><button id="shareReferralBtn" class="btn-chip-accent" type="button">اشتراک</button></div></div>
+      <div class="settings-section"><button id="xpHistoryBtn" class="btn-secondary" type="button">نمایش ۲۰ رویداد XP</button><div id="xpHistoryList" class="history-list"></div></div>
+      <div class="settings-section"><div id="themePickTitle" class="settings-lbl">تم رنگی</div><div class="theme-swatches"><button class="swatch active" data-set-theme="violet" type="button" aria-label="Violet"></button></div></div>
+      <div class="settings-section"><div id="commandsTitle" class="settings-lbl">دستورهای ربات</div><div class="cmd-list">
+        <button class="cmd-item copy-cmd" data-copy="/register" type="button">/register <span>کپی</span></button>
+        <button class="cmd-item copy-cmd" data-copy="/link" type="button">/link <span>کپی</span></button>
+        <button class="cmd-item copy-cmd" data-copy="/credentials" type="button">/credentials <span>کپی</span></button>
+        <button class="cmd-item copy-cmd" data-copy="/reset_password" type="button">/reset_password <span>کپی</span></button>
+      </div></div>
+      <div class="settings-footer"><a id="openBotLink" href="https://t.me/BatMusic_bot" target="_blank" rel="noopener noreferrer">باز کردن ربات</a><button id="forceRefreshBtn" class="btn-secondary" type="button">🔄 همگام‌سازی مجدد داده‌ها</button></div>
     </div>
-  </div>
+  </section>
 
-  <!-- Tab 2: Cloud Tracks -->
-  <div id="view-tracks" class="hidden">
-    <div class="card">
-      <div id="tracksTitle" class="section-title">🎵 کتابخانه ابری من</div>
-      <div id="tracksList"></div>
+  <section id="shopModal" class="sheet-overlay hidden">
+    <div class="sheet-card"><div class="sheet-top-bar"><span>XP Shop</span><button id="closeShopModal" class="icon-close" type="button">✕</button></div>
+      <div class="shop-modal-body"><div id="shopModalIcon" class="shop-modal-icon">🛍️</div><div id="shopModalName" class="shop-modal-name">Item</div><div id="shopModalDesc" class="muted-text"></div><div id="shopModalPrice" class="shop-modal-price">0 XP</div><button id="confirmBuyBtn" class="btn-primary" type="button">خرید / تجهیز</button></div>
     </div>
-  </div>
-
-  <!-- Tab 3: Shop -->
-  <div id="view-shop" class="hidden">
-    <div class="card">
-      <div id="shopTitle" class="section-title">🛍️ فروشگاه XP</div>
-      <div id="shopList"></div>
-    </div>
-  </div>
-
-  <!-- Tab 4: Leaderboard -->
-  <div id="view-rank" class="hidden">
-    <div class="card">
-      <div id="rankTitle" class="section-title">🏆 برترین‌های BatMusic</div>
-      <div id="rankList"></div>
-    </div>
-  </div>
-
-  <nav class="tabs">
-    <button class="tab active" data-tab="home"><span>🏠</span><div id="tabHome">خانه</div></button>
-    <button class="tab" data-tab="tracks"><span>🎵</span><div id="tabTracks">کتابخانه</div></button>
-    <button class="tab" data-tab="shop"><span>🛍️</span><div id="tabShop">فروشگاه</div></button>
-    <button class="tab" data-tab="rank"><span>🏆</span><div id="tabRank">برترین‌ها</div></button>
-  </nav>
-
-  <script>
-    const API_URL = "https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-telegram-bot";
-    const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-    if (tg) { tg.ready(); tg.expand(); }
-
-    let lang = (tg?.initDataUnsafe?.user?.language_code || "").startsWith("fa") ? "fa" : "fa";
-
-    const dict = {
-      fa: {
-        xp: "امتیاز XP", streak: "استمرار", vip: "اشتراک",
-        gift: "🎁 دریافت هدیه روزانه (+25 XP)",
-        aiTitle: "🤖 دستیار هوشمند BatAI", aiPh: "پیشنهاد آهنگ یا سوال...", send: "ارسال",
-        tracks: "🎵 کتابخانه ابری من", shop: "🛍️ فروشگاه XP", rank: "🏆 برترین‌های BatMusic",
-        tHome: "خانه", tTracks: "کتابخانه", tShop: "فروشگاه", tRank: "برترین‌ها",
-        sendChat: "ارسال در چت", emptyTracks: "هنوز آهنگی در ربات نفرستاده‌اید.",
-        notLinked: "حساب شما متصل نیست. در ربات /register یا /link بزنید."
-      },
-      en: {
-        xp: "Total XP", streak: "Streak", vip: "Plan",
-        gift: "🎁 Claim Daily Gift (+25 XP)",
-        aiTitle: "🤖 BatAI Assistant", aiPh: "Ask for music recommendations...", send: "Send",
-        tracks: "🎵 My Cloud Library", shop: "🛍️ XP Shop", rank: "🏆 BatMusic Leaderboard",
-        tHome: "Home", tTracks: "Tracks", tShop: "Shop", tRank: "Top",
-        sendChat: "Send to Chat", emptyTracks: "No tracks saved in bot yet.",
-        notLinked: "Account not linked. Use /register or /link in bot."
-      }
-    };
-
-    function applyLang() {
-      const d = dict[lang];
-      document.documentElement.lang = lang;
-      document.documentElement.dir = lang === "fa" ? "rtl" : "ltr";
-      document.getElementById("lblXp").textContent = d.xp;
-      document.getElementById("lblStreak").textContent = d.streak;
-      document.getElementById("lblVip").textContent = d.vip;
-      document.getElementById("giftBtn").textContent = d.gift;
-      document.getElementById("aiTitle").textContent = d.aiTitle;
-      document.getElementById("aiPrompt").placeholder = d.aiPh;
-      document.getElementById("aiSend").textContent = d.send;
-      document.getElementById("tracksTitle").textContent = d.tracks;
-      document.getElementById("shopTitle").textContent = d.shop;
-      document.getElementById("rankTitle").textContent = d.rank;
-      document.getElementById("tabHome").textContent = d.tHome;
-      document.getElementById("tabTracks").textContent = d.tTracks;
-      document.getElementById("tabShop").textContent = d.tShop;
-      document.getElementById("tabRank").textContent = d.tRank;
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById("toast");
-      el.textContent = msg;
-      el.classList.remove("hidden");
-      setTimeout(() => el.classList.add("hidden"), 2800);
-    }
-
-    async function callMiniApi(action, payload = {}) {
-      const res = await fetch(API_URL, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          miniapp_action: action,
-          init_data: tg ? tg.initData : "",
-          ...payload
-        })
-      });
-      return await res.json();
-    }
-
-    async function loadDashboard() {
-      try {
-        const data = await callMiniApi("bootstrap");
-        if (!data.ok) {
-          document.getElementById("userName").textContent = dict[lang].notLinked;
-          return;
-        }
-        const p = data.profile || {};
-        document.getElementById("userName").textContent = p.display_name || p.username || "BatMusic User";
-        document.getElementById("userHandle").textContent = "@" + (p.username || "batmusic");
-        document.getElementById("userLevel").textContent = "Lv " + (p.level || 1);
-        document.getElementById("statXp").textContent = Number(p.xp_total || 0).toLocaleString();
-        document.getElementById("statStreak").textContent = (data.streak_days || 0) + (lang === "fa" ? " روز" : "d");
-        document.getElementById("statVip").textContent = p.is_vip ? "VIP" : "Free";
-
-        const tracksEl = document.getElementById("tracksList");
-        tracksEl.innerHTML = "";
-        if (!data.tracks || !data.tracks.length) {
-          tracksEl.innerHTML = `<div class="item-sub">${dict[lang].emptyTracks}</div>`;
-        } else {
-          for (const tr of data.tracks) {
-            const div = document.createElement("div");
-            div.className = "list-item";
-            div.innerHTML = `<div><div style="font-weight:700;font-size:13px;">${tr.title}</div><div class="item-sub">${tr.artist}</div></div>`;
-            const b = document.createElement("button");
-            b.className = "mini-btn";
-            b.textContent = dict[lang].sendChat;
-            b.onclick = async () => {
-              const r = await callMiniApi("play_track", { track_id: tr.id });
-              showToast(r.ok ? (lang === "fa" ? "آهنگ در چت ارسال شد!" : "Sent to chat!") : "Error");
-            };
-            div.appendChild(b);
-            tracksEl.appendChild(div);
-          }
-        }
-
-        const shopEl = document.getElementById("shopList");
-        shopEl.innerHTML = "";
-        for (const item of (data.shop || [])) {
-          const title = lang === "fa" ? (item.title_fa || item.title_en) : (item.title_en || item.title_fa);
-          shopEl.innerHTML += `<div class="list-item"><div style="font-weight:600;font-size:13px;">${title}</div><div class="pill">${Number(item.xp_price || 0).toLocaleString()} XP</div></div>`;
-        }
-
-        const rankEl = document.getElementById("rankList");
-        rankEl.innerHTML = "";
-        (data.leaderboard || []).forEach((u, idx) => {
-          rankEl.innerHTML += `<div class="list-item"><div style="font-weight:700;font-size:13px;">${idx + 1}. ${u.display_name || u.username || "Player"}</div><div class="pill">${Number(u.xp_total || 0).toLocaleString()} XP</div></div>`;
-        });
-      } catch {
-        showToast("Connection error");
-      }
-    }
-
-    document.getElementById("langToggle").onclick = () => {
-      lang = lang === "fa" ? "en" : "fa";
-      applyLang();
-      loadDashboard();
-    };
-
-    document.getElementById("giftBtn").onclick = async () => {
-      const btn = document.getElementById("giftBtn");
-      btn.disabled = true;
-      const r = await callMiniApi("claim_gift");
-      btn.disabled = false;
-      if (r.ok) {
-        showToast(lang === "fa" ? `+${r.xp_awarded} XP دریافت شد!` : `Claimed +${r.xp_awarded} XP!`);
-        loadDashboard();
-      } else {
-        showToast(lang === "fa" ? "هدیه امروز قبلاً دریافت شده است." : "Already claimed today.");
-      }
-    };
-
-    document.getElementById("aiSend").onclick = async () => {
-      const input = document.getElementById("aiPrompt");
-      const q = input.value.trim();
-      if (!q) return;
-      document.getElementById("aiReply").textContent = "...";
-      const r = await callMiniApi("ask_ai", { prompt: q });
-      document.getElementById("aiReply").textContent = r.reply || "...";
-    };
-
-    document.querySelectorAll(".tab").forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll(".tab").forEach(b => b.classList.remove("active"));
-        btn.classList.add("active");
-        const target = btn.dataset.tab;
-        ["home", "tracks", "shop", "rank"].forEach(v => {
-          document.getElementById("view-" + v).classList.toggle("hidden", v !== target);
-        });
-      };
-    });
-
-    applyLang();
-    loadDashboard();
-  </script>
+  </section>
 </body>
 </html>
