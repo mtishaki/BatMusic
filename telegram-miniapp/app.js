@@ -923,10 +923,8 @@ async function loadDashboard() {
         state.tracks=[];state.shop=[];state.leaderboard=[];state.badges=[];state.ownedThemes=["violet"];renderAllDynamic();return;
       }
       state.isLinked=true;state.profile=data.profile||{};state.streakDays=Number(data.streak_days||0);state.dailyClaimed=Boolean(data.daily_claimed);
-      state.tracks=Array.isArray(data.tracks)?data.tracks:[];
-      state.favorites=new Set(state.tracks.filter(x=>x.is_favorite).map(x=>String(x.id)));
-      state.shop=Array.isArray(data.shop)?data.shop:[];
-      state.leaderboard=Array.isArray(data.leaderboard)?data.leaderboard:[];
+      state.tracks=[]; state.shop=[]; state.leaderboard=[];
+      loadedSections.clear();
       state.badges=Array.isArray(data.badges)?data.badges:[];
       state.dailyQuests=data.daily_quests||{};state.nextGiftAt=data.next_gift_at||null;state.ownedThemes=Array.isArray(data.owned_themes)?data.owned_themes:["violet"];
       state.ownedBadges=Array.isArray(data.owned_badges)?data.owned_badges:[];
@@ -1017,10 +1015,39 @@ function openShopModal(item) {
   }
 
   // Navigation & Modals
+  const loadedSections = new Set();
+  const sectionLoads = new Map();
+  async function loadSection(tabName) {
+    if (!state.isTelegram || !state.isLinked) return;
+    const action = ({tracks:"tracks",shop:"shop",rank:"leaderboard"})[tabName];
+    if (!action || loadedSections.has(action) || sectionLoads.has(action)) return;
+    const task = callMiniApi(action).then(data => {
+      if (!data?.ok) throw new Error(data?.error || "section_load_failed");
+      if (action === "tracks") {
+        state.tracks = Array.isArray(data.tracks) ? data.tracks : [];
+        state.favorites = new Set(state.tracks.filter(x => x.is_favorite).map(x => String(x.id)));
+        renderTracks();
+      } else if (action === "shop") {
+        state.shop = Array.isArray(data.shop) ? data.shop : [];
+        state.ownedThemes = Array.isArray(data.owned_themes) ? data.owned_themes : ["violet"];
+        state.ownedBadges = Array.isArray(data.owned_badges) ? data.owned_badges : [];
+        renderShop(); applyTheme(state.theme);
+      } else {
+        state.leaderboard = Array.isArray(data.leaderboard) ? data.leaderboard : [];
+        renderLeaderboard();
+      }
+      loadedSections.add(action);
+    }).catch(() => {
+      showToast(state.lang === "fa" ? "بارگذاری این بخش انجام نشد؛ دوباره وارد آن شو." : "Could not load this section. Reopen it to retry.");
+    }).finally(() => sectionLoads.delete(action));
+    sectionLoads.set(action, task);
+    return task;
+  }
   function switchTab(tabName) {
     state.activeTab = tabName;
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${tabName}`));
     document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tabName));
+    if (tabName === "tracks" || tabName === "shop" || tabName === "rank") loadSection(tabName);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -1222,7 +1249,8 @@ async function claimDailyQuest(){
     }catch{showToast("Could not load XP history.");}finally{btn.disabled=false;}
   }
   
-  // Boot
+  // Boot: paint immediately, hydrate account data in the background.
+  renderAllDynamic();
   setInterval(renderGiftCountdown,1000);
   applyTheme(state.theme);
   applyLanguage();
