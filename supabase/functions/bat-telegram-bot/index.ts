@@ -394,6 +394,13 @@ async function link(chat: number, u: User, code: string): Promise<void> {
     await say(chat, msg);
     return;
   }
+  try {
+    const userId = await linked(u.id);
+    if (userId) {
+      await awardXP(userId, "bot", "onboarding", 50, "onboarding", 0, { method: "link" });
+      await rpc("complete_telegram_referral", { p_telegram_user_id: u.id, p_invitee_profile_id: userId });
+    }
+  } catch { console.error("[bat-telegram-bot] link_rewards_failed", { telegramUserId: u.id }); }
   await say(
     chat,
     t(u, {
@@ -641,6 +648,12 @@ async function saveAudio(chat: number, u: User, m: Message): Promise<void> {
     }),
   });
 
+  try {
+    const userId = await linked(u.id);
+    if (userId) await awardXP(userId, "bot", "cloud_track_saved", 10, "cloud_track_saved:" + unique, 5, { file_unique_id: unique });
+  } catch (error) {
+    console.error("[bat-telegram-bot] cloud_xp_failed", { telegramUserId: u.id });
+  }
   await say(
     chat,
     t(u, {
@@ -731,6 +744,12 @@ async function play(chat: number, tid: number, id: string, u?: User): Promise<vo
     payload.performer = str(x.artist, 64);
   }
   await tg(voice ? "sendVoice" : "sendAudio", payload);
+  try {
+    const userId = await linked(tid);
+    if (userId) await rpc("award_play_track_xp", { p_user_id: userId, p_track_id: id, p_source: "bot" });
+  } catch {
+    console.error("[bat-telegram-bot] play_xp_failed", { telegramUserId: tid });
+  }
 }
 async function callFunction(name: "bat-ai" | "bat-lyrics", body: Obj): Promise<unknown> {
   const r = await fetchTimeout(
@@ -816,6 +835,10 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
     await say(chat, t(u, { fa: "آهنگ پیدا شد اما متن آن در دسترس نیست.", en: "Track found, but lyrics are unavailable." }));
     return;
   }
+  try {
+    const userId = await linked(u.id);
+    if (userId) await awardXP(userId, "bot", "get_lyrics", 5, "get_lyrics:" + crypto.randomUUID(), 2, { query: query.slice(0,180) });
+  } catch { console.error("[bat-telegram-bot] lyrics_xp_failed", { telegramUserId: u.id }); }
   await say(
     chat,
     "🎶 <b>" +
@@ -850,6 +873,12 @@ async function ai(chat: number, u: User, prompt: string): Promise<void> {
   const choices = isObj(result) && Array.isArray(result.choices) ? result.choices : [];
   const first = choices[0];
   const content = isObj(first) && isObj(first.message) ? str(first.message.content, 3800) : "";
+  if (content.length >= 4) {
+    try {
+      const userId = await linked(u.id);
+      if (userId) await awardXP(userId, "bot", "ask_ai", 5, "ask_ai:" + crypto.randomUUID(), 3, { prompt_length: prompt.length });
+    } catch { console.error("[bat-telegram-bot] ai_xp_failed", { telegramUserId: u.id }); }
+  }
   await say(
     chat,
     content || t(u, { fa: "هوش مصنوعی موقتاً در دسترس نیست.", en: "AI is temporarily unavailable." }),
@@ -939,6 +968,11 @@ async function registerTelegramAccount(chat: number, chatType: string, u: User):
     if (createdUserId) await deleteNewAuthUser(createdUserId);
     throw error;
   }
+  // Rewards are best-effort; registration remains valid if a reward service is temporarily unavailable.
+  try {
+    await awardXP(createdUserId, "bot", "onboarding", 50, "onboarding", 0, { method: "register" });
+    await rpc("complete_telegram_referral", { p_telegram_user_id: u.id, p_invitee_profile_id: createdUserId });
+  } catch { console.error("[bat-telegram-bot] registration_rewards_failed", { telegramUserId: u.id }); }
   // Never persist the password. It is delivered only once, in this private chat.
   await say(chat,
     "✅ <b>حساب BatMusic ساخته و متصل شد.</b>\n\n" +
@@ -1026,6 +1060,17 @@ async function confirmPasswordReset(chat: number, chatType: string, u: User, con
   );
 }
 
+async function savePendingReferral(telegramUserId:number, inviterProfileId:string):Promise<void>{
+  if(!isUuid(inviterProfileId) || telegramUserId<=0) return;
+  const rows=await db("profiles?select=id&id=eq."+encodeURIComponent(inviterProfileId)+"&limit=1");
+  if(!Array.isArray(rows)||!rows.length) return;
+  const existing=await linked(telegramUserId);
+  if(existing) return;
+  await db("telegram_referrals?on_conflict=telegram_user_id",{
+    method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},
+    body:JSON.stringify({telegram_user_id:telegramUserId,inviter_profile_id:inviterProfileId}),
+  });
+}
 async function textCommand(chat: number, chatType: string, u: User, text: string): Promise<void> {
   const match = text.trim().match(/^\/([a-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
   if (!match) {
@@ -1045,6 +1090,7 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
   const arg = (match[2] || "").trim();
   switch (cmd) {
     case "start":
+      if (/^ref_[0-9a-f-]{36}$/i.test(arg)) await savePendingReferral(u.id, arg.slice(4));
       await start(chat, u, true);
       break;
     case "lang":
@@ -1346,7 +1392,7 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const shop = (Array.isArray(shopRows) ? shopRows : []).filter(isObj).map(item => {
     const rawCategory = str(item.category,24).toLowerCase();
     const category = rawCategory === "premium" ? "vip" : rawCategory === "icon" ? "badge" :
-      rawCategory === "frame" || rawCategory === "banner" ? "theme" : rawCategory;
+      rawCategory === "banner" ? "theme" : rawCategory === "frame" || rawCategory === "icon" ? "badge" : rawCategory;
     return { ...item, category, owned: owned.has(str(item.id,128)), desc_fa:str(item.subtitle_fa,500), desc_en:str(item.subtitle_en,500) };
   });
   const tracks = (Array.isArray(trackRows) ? trackRows : []).filter(isObj).map(track => ({ ...track, is_favorite:favoriteIds.has(str(track.id,64)) }));
