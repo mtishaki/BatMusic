@@ -1,0 +1,36 @@
+name: Validate BatMusic Mini App and Edge Function
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "supabase/functions/bat-telegram-bot/**"
+      - "telegram-miniapp/**"
+      - ".github/workflows/validate-batmusic.yml"
+  pull_request:
+    paths:
+      - "supabase/functions/bat-telegram-bot/**"
+      - "telegram-miniapp/**"
+      - ".github/workflows/validate-batmusic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Mini App JavaScript syntax
+        run: node --check telegram-miniapp/app.js
+      - name: Set up Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Edge Function
+        run: deno check supabase/functions/bat-telegram-bot/index.ts
