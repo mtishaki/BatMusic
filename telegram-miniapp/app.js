@@ -767,7 +767,7 @@ function createTrackRow(track, idx) {
 
       const nm = document.createElement("span");
       nm.className = "rank-name";
-      nm.textContent = `${u.display_name || u.username || "Player"}${u.is_vip ? " 👑" : ""}`;
+      nm.textContent = `${u.display_name || u.username || "Player"}${u.is_vip ? " 👑" : ""}${u.equipped_badge ? " · "+u.equipped_badge : ""}`;
 
       left.append(num, nm);
 
@@ -1026,6 +1026,7 @@ function openShopModal(item) {
     $("shopModalName").textContent = state.lang === "fa" ? (item.title_fa || item.title_en) : (item.title_en || item.title_fa);
     $("shopModalDesc").textContent = state.lang === "fa" ? (item.desc_fa || item.description || "") : (item.desc_en || item.description || "");
     $("shopModalPrice").textContent = `${Number(item.xp_price || 0).toLocaleString()} XP`;
+    $("confirmBuyBtn").textContent = item.owned && item.category !== "vip" ? (state.lang==="fa"?"تجهیز آیتم":"Equip item") : (state.lang==="fa"?"خرید با XP":"Buy with XP");
     openModal("shopModal");
   }
 
