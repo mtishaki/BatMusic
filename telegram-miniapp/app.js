@@ -60,38 +60,6 @@
     aiHistory: [],
   };
 
-  // Demo Preview Dataset (Used ONLY outside Telegram so developer can preview UI cleanly)
-  const PREVIEW_DATA = {
-    profile: {
-      display_name: "BatMusic Preview",
-      username: "batmusic_user",
-      level: 7,
-      xp_total: 1420,
-      is_vip: true,
-    },
-    streak_days: 7,
-    daily_claimed: false,
-    tracks: [
-      { id: "demo-1", title: "Midnight Echoes", artist: "BatMusic Originals", duration: 214 },
-      { id: "demo-2", title: "505 (Night Drive)", artist: "Arctic Monkeys", duration: 253 },
-      { id: "demo-3", title: "Taqdir (Acoustic)", artist: "Shadmehr Aghili", duration: 238 },
-      { id: "demo-4", title: "Neon Rain in Tehran", artist: "Synthwave Collective", duration: 196 },
-    ],
-    shop: [
-      { id: "s1", title_fa: "تم نئون سایبرپانک", title_en: "Cyberpunk Neon Theme", desc_fa: "ظاهر درخشان اختصاصی در اپ و مینی‌اپ", desc_en: "Exclusive glowing theme across app & Mini App", xp_price: 450, category: "theme", icon: "🎨" },
-      { id: "s2", title_fa: "نشان شوالیه شب", title_en: "Night Knight Badge", desc_fa: "نمایش کنار نام شما در لیدربورد", desc_en: "Displayed next to your name on the leaderboard", xp_price: 300, category: "badge", icon: "🦇" },
-      { id: "s3", title_fa: "۷ روز اشتراک VIP", title_en: "7-Day VIP Pass", desc_fa: "پخش باکیفیت، BatAI نامحدود و نشان طلایی", desc_en: "Hi-Fi playback, unlimited BatAI & golden crown", xp_price: 1200, category: "vip", icon: "👑" },
-      { id: "s4", title_fa: "قاب پروفایل طلایی", title_en: "Golden Avatar Ring", desc_fa: "حاشیه درخشان طلایی برای پروفایل شما", desc_en: "Animated golden aura ring on your profile", xp_price: 750, category: "theme", icon: "✨" },
-    ],
-    leaderboard: [
-      { display_name: "Mehdi Shaki", username: "batman", xp_total: 2950, is_vip: true },
-      { display_name: "Aria Wave", username: "aria_w", xp_total: 2310, is_vip: true },
-      { display_name: "Nima Synth", username: "nima_s", xp_total: 1890, is_vip: false },
-      { display_name: "BatMusic Preview", username: "batmusic_user", xp_total: 1420, is_vip: true },
-      { display_name: "Tara Beats", username: "tara_b", xp_total: 1120, is_vip: false },
-    ],
-  };
-
   const MOODS = [
     { id: "night", emoji: "🌙", fa: "نیمه‌شب", en: "Late Night", subFa: "آرام و عمیق", subEn: "Deep & chill", grad: "linear-gradient(135deg,#312e81,#6d28d9)", promptFa: "۵ آهنگ آرام و خفن برای گوش دادن در نیمه‌شب پیشنهاد بده", promptEn: "Recommend 5 chill late-night tracks" },
     { id: "focus", emoji: "🎧", fa: "تمرکز و کار", en: "Deep Focus", subFa: "بی‌کلام و لو‌فای", subEn: "Lo-Fi & ambient", grad: "linear-gradient(135deg,#0f766e,#0284c7)", promptFa: "یک پلی‌لیست برای تمرکز بالا و برنامه‌نویسی پیشنهاد بده", promptEn: "Suggest a focus & coding playlist" },
