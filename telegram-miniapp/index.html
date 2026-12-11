@@ -56,7 +56,7 @@
 
       <article class="card gift-card">
         <div class="gift-content"><div class="gift-icon-box">🎁</div><div><div id="giftTitle" class="section-title">هدیه روزانه BatMusic</div><p id="giftDesc" class="muted-text">هر روز هدیه بگیر و استریک را حفظ کن.</p></div></div>
-        <button id="giftBtn" class="btn-primary" type="button"><span id="giftBtnText">🎁 دریافت هدیه روزانه (+25 XP)</span></button>
+        <button id="giftBtn" class="btn-primary" type="button"><span id="giftBtnText">🎁 دریافت هدیه روزانه (+25 XP)</span></button><div id="giftCountdown" class="muted-text" aria-live="polite"></div>
       </article>
 
       <article class="card">
@@ -173,7 +173,7 @@
       <div class="settings-section"><div class="settings-lbl">XP کل / قابل خرج</div><div class="row"><span id="accountXpTotal">0</span><span id="accountXpBalance">0</span></div></div>
       <div class="settings-section"><div class="settings-lbl">لینک دعوت</div><input id="referralLinkInput" class="field-input" type="text" readonly><div class="row"><button id="copyReferralBtn" class="btn-chip" type="button">کپی</button><button id="shareReferralBtn" class="btn-chip-accent" type="button">اشتراک</button></div></div>
       <div class="settings-section"><button id="xpHistoryBtn" class="btn-secondary" type="button">نمایش ۲۰ رویداد XP</button><div id="xpHistoryList" class="history-list"></div></div>
-      <div class="settings-section"><div id="themePickTitle" class="settings-lbl">تم رنگی</div><div class="theme-swatches"><button class="swatch active" data-set-theme="violet" type="button" aria-label="Violet"></button></div></div>
+      <div class="settings-section"><div id="themePickTitle" class="settings-lbl">تم رنگی</div><div class="theme-swatches"><button class="swatch active" data-set-theme="violet" type="button" aria-label="Violet"></button><button class="swatch locked" data-set-theme="cyan" type="button" aria-label="Cyan"></button><button class="swatch locked" data-set-theme="gold" type="button" aria-label="Gold"></button><button class="swatch locked" data-set-theme="crimson" type="button" aria-label="Crimson"></button></div></div>
       <div class="settings-section"><div id="commandsTitle" class="settings-lbl">دستورهای ربات</div><div class="cmd-list">
         <button class="cmd-item copy-cmd" data-copy="/register" type="button">/register <span>کپی</span></button>
         <button class="cmd-item copy-cmd" data-copy="/link" type="button">/link <span>کپی</span></button>
