@@ -1359,14 +1359,14 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const [trackRows, shopRows, leaderboardRows, claimRows, inventoryRows, legacyInventoryRows, badgeRows, questRows, favoriteRows, rankRows, settingsRows] = await Promise.all([
     db("telegram_user_tracks?select=id,title,artist,duration,media_type,created_at,telegram_unique_id&telegram_user_id=eq." + telegramUser.id + "&order=created_at.desc&limit=100"),
     db("shop_items?select=id,category,title_fa,title_en,subtitle_fa,subtitle_en,xp_price,accent_hex,secondary_hex,surface_tint_hex,remote_url,tags_fa,tags_en,rarity_fa,rarity_en,is_featured,premium_days,plan_code&order=category.asc&limit=100"),
-    db("profiles?select=id,username,display_name,level,xp_total,is_vip,vip_expires_at,equipped_badge,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc&limit=30"),
+    db("profiles?select=id,username,display_name,level,xp_total,is_vip,vip_expires_at,equipped_badge,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc,id.asc&limit=30"),
     db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." + telegramUser.id + "&order=claim_date.desc&limit=1"),
     db("user_inventory?select=item_id,item_type,expires_at&user_id=eq." + encodeURIComponent(userId)),
     db("user_shop_inventory?select=item_id&user_id=eq." + encodeURIComponent(userId)),
     db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)),
     db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1"),
     db("user_favorite_tracks?select=track_id&user_id=eq." + encodeURIComponent(userId)),
-    db("profiles?select=id&xp_total=gt." + num(p.xp_total) + "&id=neq." + encodeURIComponent(userId)),
+    db("profiles?select=id,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&or=(xp_total.gt." + num(p.xp_total) + ",and(xp_total.eq." + num(p.xp_total) + ",id.lt." + encodeURIComponent(userId) + "))"),
     db("user_settings?select=language&user_id=eq." + encodeURIComponent(userId) + "&limit=1"),
   ]);
   const lastClaim = Array.isArray(claimRows) && isObj(claimRows[0]) ? claimRows[0] : null;
