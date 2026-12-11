@@ -873,7 +873,7 @@ async function ai(chat: number, u: User, prompt: string): Promise<void> {
   const choices = isObj(result) && Array.isArray(result.choices) ? result.choices : [];
   const first = choices[0];
   const content = isObj(first) && isObj(first.message) ? str(first.message.content, 3800) : "";
-  if (content.length >= 4) {
+  if (prompt.trim().length >= 4 && content.length > 0) {
     try {
       const userId = await linked(u.id);
       if (userId) await awardXP(userId, "bot", "ask_ai", 5, "ask_ai:" + crypto.randomUUID(), 3, { prompt_length: prompt.length });
