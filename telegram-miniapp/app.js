@@ -24,7 +24,7 @@
   // Local Preferences
   const savedLang = localStorage.getItem("bat_lang");
   const savedTheme = localStorage.getItem("bat_theme") || "violet";
-  const savedFavs = JSON.parse(localStorage.getItem("bat_favs") || "[]");
+  const savedFavs = [];
 
   const state = {
     lang: savedLang || ((tg?.initDataUnsafe?.user?.language_code || "fa").startsWith("en") ? "en" : "fa"),
@@ -38,6 +38,13 @@
     shop: [],
     leaderboard: [],
     favorites: new Set(Array.isArray(savedFavs) ? savedFavs : []),
+    badges: [],
+    dailyQuests: {},
+    ownedThemes: ["violet"],
+    ownedBadges: [],
+    referralLink: "",
+    xpHistory: [],
+    busyTracks: new Set(),
     activeTab: "home",
     trackFilter: "all",
     trackQuery: "",
@@ -358,15 +365,24 @@
 
   // Theme & Language Application
   function applyTheme(themeName) {
-    state.theme = THEMES.includes(themeName) ? themeName : "violet";
+    const allowed = new Set(state.ownedThemes || ["violet"]);
+    if (themeName !== "violet" && !allowed.has(themeName)) {
+      showToast(state.lang === "fa" ? "این تم قفل است؛ ابتدا آن را از فروشگاه تهیه کنید." : "This theme is locked. Unlock it in the Shop.");
+      switchTab("shop");
+      return false;
+    }
+    state.theme = themeName || "violet";
     document.documentElement.setAttribute("data-theme", state.theme);
+    const item = (state.shop || []).find(x => String(x.id) === String(themeName));
+    const safeColor = (v, fallback) => /^#[0-9a-f]{6}$/i.test(String(v || "")) ? v : fallback;
+    document.documentElement.style.setProperty("--accent", safeColor(item?.accent_hex, themeName === "gold" ? "#fbbf24" : themeName === "cyan" ? "#38bdf8" : "#8b5cf6"));
+    document.documentElement.style.setProperty("--accent-2", safeColor(item?.secondary_hex, "#38bdf8"));
     localStorage.setItem("bat_theme", state.theme);
-    document.querySelectorAll(".swatch").forEach((sw) => {
-      sw.classList.toggle("active", sw.dataset.setTheme === state.theme);
-    });
+    document.querySelectorAll(".swatch").forEach(sw => sw.classList.toggle("active", sw.dataset.setTheme === state.theme));
+    return true;
   }
 
-  function applyLanguage() {
+function applyLanguage() {
     const d = t();
     document.documentElement.lang = state.lang;
     document.documentElement.dir = state.lang === "fa" ? "rtl" : "ltr";
@@ -452,114 +468,57 @@
 
   // Renderers (All XSS-safe using textContent & DOM APIs)
   function renderProfileAndStats() {
-    const d = t();
-    const p = state.profile || {};
-    const displayName = p.display_name || p.username || "BatMusic";
-    const username = p.username ? `@${p.username}` : "@BatMusic_bot";
-    const xpTotal = Number(p.xp_total || 0);
-    const level = Number(p.level || Math.floor(xpTotal / 500) + 1);
-    const isVip = Boolean(p.is_vip);
-
-    const xpInLevel = xpTotal % 500;
-    const pct = Math.min(100, Math.round((xpInLevel / 500) * 100));
-
-    $("userName").textContent = displayName;
-    $("userHandle").textContent = username;
-    $("avatarInitial").textContent = (displayName[0] || "B").toUpperCase();
-    $("userLevel").textContent = String(level);
-    $("xpProgressNumbers").textContent = `${xpInLevel.toLocaleString()} / 500 XP`;
-    $("xpProgressFill").style.width = `${pct}%`;
-
-    $("statXp").textContent = xpTotal.toLocaleString();
-    $("statStreak").textContent = `${state.streakDays}`;
-    $("statTracks").textContent = String(state.tracks.length);
-    $("shopXpBalance").textContent = xpTotal.toLocaleString();
-
-    const myIndex = state.leaderboard.findIndex(
-      (u) => (p.username && u.username === p.username) || (p.display_name && u.display_name === p.display_name)
-    );
-    $("statRank").textContent = myIndex >= 0 ? `#${myIndex + 1}` : "—";
-
-    const vipBadge = $("vipBadge");
-    vipBadge.textContent = isVip ? "VIP" : "Free";
-    vipBadge.className = `badge-pill ${isVip ? "badge-vip" : "badge-free"}`;
-    $("vipCrown").classList.toggle("hidden", !isVip);
-    $("avatarWrap").classList.toggle("is-vip", isVip);
-
-    $("giftBtn").disabled = state.dailyClaimed;
-    $("giftBtnText").textContent = state.dailyClaimed ? d.giftClaimed : d.giftBtn;
-
-    // Connection badge
-    const conn = $("connBadge");
-    conn.textContent = state.isTelegram ? d.liveBadge : d.previewBadge;
-    conn.classList.toggle("preview", !state.isTelegram);
-
-    // Status Banner
-    const banner = $("statusBanner");
-    if (!state.isTelegram) {
-      banner.classList.remove("hidden");
-      $("statusBannerTitle").textContent = d.previewBannerTitle;
-      $("statusBannerDesc").textContent = d.previewBannerDesc;
-      $("statusBannerAction").textContent = d.previewBannerBtn;
-      $("statusBannerAction").onclick = () => window.open("https://t.me/BatMusic_bot", "_blank");
-    } else if (!state.isLinked) {
-      banner.classList.remove("hidden");
-      $("statusBannerTitle").textContent = d.unlinkedBannerTitle;
-      $("statusBannerDesc").textContent = d.unlinkedBannerDesc;
-      $("statusBannerAction").textContent = d.unlinkedBannerBtn;
-      $("statusBannerAction").onclick = () => openModal("settingsModal");
-    } else {
-      banner.classList.add("hidden");
-    }
-
-    // Account box inside settings
-    const accBox = $("accStatusCard");
-    accBox.textContent = "";
-    const l1 = document.createElement("div");
-    l1.style.fontWeight = "800";
-    l1.textContent = `${displayName} (${username})`;
-    const l2 = document.createElement("div");
-    l2.className = "muted-text";
-    l2.textContent = state.isTelegram
-      ? (state.isLinked
-          ? (state.lang === "fa" ? "✅ حساب تلگرام شما به BatMusic متصل است." : "✅ Your Telegram account is linked to BatMusic.")
-          : (state.lang === "fa" ? "⚠️ هنوز متصل نشده — از دستور /register یا /link در ربات استفاده کنید." : "⚠️ Not linked yet — use /register or /link in the bot."))
-      : (state.lang === "fa" ? "ℹ️ حالت پیش‌نمایش خارج از تلگرام فعال است." : "ℹ️ Preview mode active outside Telegram.");
-    accBox.append(l1, l2);
+    const d=t(), p=state.profile||{};
+    const displayName=p.display_name||p.username||"BatMusic";
+    const username=p.username?("@"+p.username):"@BatMusic_bot";
+    const xpTotal=Number(p.xp_total||0), xpBalance=Number(p.xp_balance||0);
+    const level=Number(p.level||Math.floor(xpTotal/500)+1), isVip=Boolean(p.is_vip);
+    const xpInLevel=xpTotal%500, pct=Math.min(100,Math.round(xpInLevel/500*100));
+    $("userName").textContent=displayName; $("userHandle").textContent=username;
+    $("avatarInitial").textContent=(displayName[0]||"B").toUpperCase(); $("userLevel").textContent=String(level);
+    $("xpProgressNumbers").textContent=`${xpInLevel.toLocaleString()} / 500 XP`;
+    $("xpProgressFill").style.width=`${pct}%`;
+    $("statXp").textContent=xpTotal.toLocaleString(); $("statStreak").textContent=String(state.streakDays);
+    $("statTracks").textContent=String(state.tracks.length); $("shopXpBalance").textContent=xpBalance.toLocaleString();
+    $("statRank").textContent=p.my_rank?("#"+p.my_rank):"—";
+    $("vipBadge").textContent=isVip?"VIP":"Free"; $("vipBadge").className=`badge-pill ${isVip?"badge-vip":"badge-free"}`;
+    $("vipCrown").classList.toggle("hidden",!isVip); $("avatarWrap").classList.toggle("is-vip",isVip);
+    $("giftBtn").disabled=state.dailyClaimed; $("giftBtnText").textContent=state.dailyClaimed?d.giftClaimed:d.giftBtn;
+    const conn=$("connBadge"); conn.textContent=state.isTelegram?d.liveBadge:d.previewBadge; conn.classList.toggle("preview",!state.isTelegram);
+    const banner=$("statusBanner");
+    if(!state.isTelegram){banner.classList.remove("hidden");$("statusBannerTitle").textContent=d.previewBannerTitle;$("statusBannerDesc").textContent=d.previewBannerDesc;$("statusBannerAction").textContent=d.previewBannerBtn;$("statusBannerAction").onclick=()=>window.open("https://t.me/BatMusic_bot","_blank","noopener");}
+    else if(!state.isLinked){banner.classList.remove("hidden");$("statusBannerTitle").textContent=d.unlinkedBannerTitle;$("statusBannerDesc").textContent=d.unlinkedBannerDesc;$("statusBannerAction").textContent=d.unlinkedBannerBtn;$("statusBannerAction").onclick=()=>openModal("settingsModal");}
+    else banner.classList.add("hidden");
+    const acc=$("accStatusCard");acc.textContent="";
+    const l1=document.createElement("div");l1.style.fontWeight="800";l1.textContent=`${displayName} (${username})`;
+    const l2=document.createElement("div");l2.className="muted-text";l2.textContent=state.isTelegram?(state.isLinked?"✅ Linked to BatMusic":"⚠️ Use /register or /link in @BatMusic_bot"):"Preview mode — no server writes";
+    acc.append(l1,l2);
+    $("accountEmail").textContent=p.email||"—";
+    $("accountVipExpiry").textContent=p.vip_expires_at?(new Date(p.vip_expires_at).toLocaleString()):(isVip?"Manual VIP":"—");
+    $("accountXpTotal").textContent=xpTotal.toLocaleString();
+    $("accountXpBalance").textContent=xpBalance.toLocaleString();
+    $("referralLinkInput").value=p.referral_link||state.referralLink||"";
+    $("yourRankBar").textContent=p.my_rank?((state.lang==="fa"?"رتبه شما: ":"Your rank: ")+"#"+p.my_rank):"";
+    $("yourRankBar").classList.toggle("hidden",!p.my_rank||p.my_rank<=30);
   }
 
-  function renderBadges() {
-    const badges = t().badges;
-    const grid = $("badgesGrid");
-    grid.textContent = "";
-    let unlockedCount = 0;
-
-    badges.forEach((b) => {
-      const ok = b.check(state);
-      if (ok) unlockedCount++;
-      const card = document.createElement("div");
-      card.className = `badge-item ${ok ? "unlocked" : "locked"}`;
-
-      const em = document.createElement("span");
-      em.className = "badge-emoji";
-      em.textContent = b.emoji;
-
-      const nm = document.createElement("span");
-      nm.className = "badge-name";
-      nm.textContent = state.lang === "fa" ? b.fa : b.en;
-
-      const rq = document.createElement("span");
-      rq.className = "badge-req";
-      rq.textContent = state.lang === "fa" ? b.reqFa : b.reqEn;
-
-      card.append(em, nm, rq);
-      grid.appendChild(card);
+function renderBadges() {
+    const grid=$("badgesGrid");grid.textContent="";
+    const icons={early_bat:"🦇",streak_3:"🔥",streak_7:"⚡",cloud_keeper:"☁️",club_1k:"💎",vip_legend:"👑"};
+    const items=Array.isArray(state.badges)?state.badges:[];
+    let unlocked=0;
+    items.forEach(b=>{
+      if(b.unlocked)unlocked++;
+      const card=document.createElement("div");card.className=`badge-item ${b.unlocked?"unlocked":"locked"}`;
+      const em=document.createElement("span");em.className="badge-emoji";em.textContent=icons[b.key]||"🏅";
+      const nm=document.createElement("span");nm.className="badge-name";nm.textContent=state.lang==="fa"?(b.title_fa||b.key):(b.title_en||b.key);
+      const rq=document.createElement("span");rq.className="badge-req";rq.textContent=(b.unlocked?"+":"")+Number(b.xp_reward||0)+" XP";
+      card.append(em,nm,rq);grid.appendChild(card);
     });
-
-    $("badgesCount").textContent = `${unlockedCount} / ${badges.length}`;
+    $("badgesCount").textContent=`${unlocked} / ${items.length}`;
   }
 
-  function createTrackRow(track, idx) {
+function createTrackRow(track, idx) {
     const row = document.createElement("div");
     const isPlayingThis = state.currentTrackIndex === idx && state.isPlaying;
     row.className = `track-row ${isPlayingThis ? "playing" : ""}`;
@@ -592,6 +551,7 @@
     favBtn.className = `track-btn ${isFav ? "fav-on" : ""}`;
     favBtn.type = "button";
     favBtn.textContent = isFav ? "♥" : "♡";
+    favBtn.dataset.trackId = String(track.id);
     favBtn.onclick = (e) => {
       e.stopPropagation();
       toggleFavorite(track.id);
@@ -602,6 +562,7 @@
     sendBtn.type = "button";
     sendBtn.textContent = "✈";
     sendBtn.title = "Send to chat";
+    sendBtn.dataset.trackId = String(track.id);
     sendBtn.onclick = (e) => {
       e.stopPropagation();
       sendTrackToChat(track);
@@ -731,6 +692,9 @@
       price.textContent = `${Number(item.xp_price || 0).toLocaleString()} XP`;
 
       card.append(top, price);
+      if (item.owned) {
+        const owned=document.createElement("div");owned.className="shop-owned-pill";owned.textContent=state.lang==="fa"?"خریداری‌شده / تجهیز":"Owned / Equip";card.appendChild(owned);
+      }
       card.onclick = () => openShopModal(item);
       grid.appendChild(card);
     });
@@ -856,6 +820,7 @@
     renderShop();
     renderLeaderboard();
     renderChatMessages();
+    renderQuests();
   }
 
   // Interactive Player Logic
@@ -959,185 +924,100 @@
     updatePlayerProgress();
   }
 
-  function toggleFavorite(trackId) {
+  async function toggleFavorite(trackId) {
     haptic("light");
-    const key = String(trackId);
-    if (state.favorites.has(key)) state.favorites.delete(key);
-    else state.favorites.add(key);
-    localStorage.setItem("bat_favs", JSON.stringify([...state.favorites]));
-    renderTracks();
-    updatePlayerUI();
+    if(!state.isTelegram){showToast(state.lang==="fa"?"برای ذخیره علاقه‌مندی، مینی‌اپ را از تلگرام باز کنید.":"Open in Telegram to sync favorites.");return;}
+    const key=String(trackId);
+    try{
+      const result=await callMiniApi("toggle_favorite",{track_id:key});
+      if(!result.ok)throw new Error(result.reason||"favorite_failed");
+      if(result.is_favorite)state.favorites.add(key);else state.favorites.delete(key);
+      state.tracks=state.tracks.map(tr=>String(tr.id)===key?{...tr,is_favorite:result.is_favorite}:tr);
+      renderTracks();updatePlayerUI();
+    }catch{showToast(state.lang==="fa"?"ذخیره علاقه‌مندی انجام نشد.":"Could not update favorite.");}
   }
 
-  // Server Actions
-  async function loadDashboard() {
-    if (!state.isTelegram) {
-      state.isLinked = true;
-      state.profile = { ...PREVIEW_DATA.profile };
-      state.streakDays = PREVIEW_DATA.streak_days;
-      state.dailyClaimed = PREVIEW_DATA.daily_claimed;
-      state.tracks = [...PREVIEW_DATA.tracks];
-      state.shop = [...PREVIEW_DATA.shop];
-      state.leaderboard = [...PREVIEW_DATA.leaderboard];
-      renderAllDynamic();
-      return;
+async function loadDashboard() {
+    if(!state.isTelegram){
+      state.isLinked=false;state.profile={display_name:"BatMusic Preview",username:"preview",level:1,xp_total:0,xp_balance:0,is_vip:false};
+      state.streakDays=0;state.dailyClaimed=false;state.tracks=[];state.shop=[];state.leaderboard=[];state.badges=[];state.ownedThemes=["violet"];state.dailyQuests={};
+      renderAllDynamic();return;
     }
-
-    try {
-      const data = await callMiniApi("bootstrap");
-      if (!data.ok) {
-        state.isLinked = false;
-        const tgUser = tg?.initDataUnsafe?.user;
-        state.profile = {
-          display_name: [tgUser?.first_name, tgUser?.last_name].filter(Boolean).join(" ") || "BatMusic User",
-          username: tgUser?.username || "batmusic",
-          level: 1,
-          xp_total: 0,
-          is_vip: false,
-        };
-        state.tracks = data.tracks || [];
-        state.shop = data.shop || data.shop_items || [];
-        state.leaderboard = data.leaderboard || [];
-        renderAllDynamic();
-        return;
+    try{
+      const data=await callMiniApi("bootstrap");
+      if(!data.ok){
+        state.isLinked=false;const u=tg?.initDataUnsafe?.user;
+        state.profile={display_name:[u?.first_name,u?.last_name].filter(Boolean).join(" ")||"BatMusic User",username:u?.username||"batmusic",level:1,xp_total:0,xp_balance:0,is_vip:false};
+        state.tracks=[];state.shop=[];state.leaderboard=[];state.badges=[];state.ownedThemes=["violet"];renderAllDynamic();return;
       }
-
-      state.isLinked = true;
-      state.profile = data.profile || {};
-      state.streakDays = Number(data.streak_days ?? data.profile?.streak_days ?? 0);
-      state.dailyClaimed = Boolean(data.daily_claimed);
-      state.tracks = Array.isArray(data.tracks) ? data.tracks : [];
-      state.shop = Array.isArray(data.shop || data.shop_items) ? (data.shop || data.shop_items) : [];
-      state.leaderboard = Array.isArray(data.leaderboard) ? data.leaderboard : [];
-      renderAllDynamic();
-    } catch {
-      showToast(state.lang === "fa" ? "خطا در ارتباط با سرور BatMusic" : "Could not reach BatMusic server");
-    }
+      state.isLinked=true;state.profile=data.profile||{};state.streakDays=Number(data.streak_days||0);state.dailyClaimed=Boolean(data.daily_claimed);
+      state.tracks=Array.isArray(data.tracks)?data.tracks:[];
+      state.favorites=new Set(state.tracks.filter(x=>x.is_favorite).map(x=>String(x.id)));
+      state.shop=Array.isArray(data.shop)?data.shop:[];
+      state.leaderboard=Array.isArray(data.leaderboard)?data.leaderboard:[];
+      state.badges=Array.isArray(data.badges)?data.badges:[];
+      state.dailyQuests=data.daily_quests||{};state.ownedThemes=Array.isArray(data.owned_themes)?data.owned_themes:["violet"];
+      state.ownedBadges=Array.isArray(data.owned_badges)?data.owned_badges:[];
+      state.referralLink=data.profile?.referral_link||"";
+      state.lang=data.language==="en"?"en":"fa";
+      state.theme=data.profile?.equipped_theme||"violet";
+      renderAllDynamic();applyTheme(state.theme);applyLanguage();renderQuests();
+    }catch{showToast(state.lang==="fa"?"خطا در ارتباط با سرور BatMusic":"Could not reach BatMusic server");}
   }
 
-  async function claimDailyGift() {
-    haptic("medium");
-    if (!state.isTelegram) {
-      if (state.dailyClaimed) return showToast(t().giftAlready);
-      state.dailyClaimed = true;
-      state.profile.xp_total = Number(state.profile.xp_total || 0) + 25;
-      state.streakDays += 1;
-      haptic("success");
-      showToast(t().giftOk(25));
-      renderAllDynamic();
-      return;
-    }
-
-    $("giftBtn").disabled = true;
-    try {
-      const r = await callMiniApi("claim_gift");
-      if (r.ok) {
-        state.dailyClaimed = true;
-        haptic("success");
-        showToast(t().giftOk(r.xp_awarded || 25));
-        await loadDashboard();
-      } else {
-        state.dailyClaimed = r.reason === "already_claimed";
-        haptic("warning");
-        showToast(r.message || t().giftAlready);
-        renderProfileAndStats();
-      }
-    } catch {
-      $("giftBtn").disabled = false;
-      showToast("Connection error");
-    }
+async function claimDailyGift() {
+    if(!state.isTelegram||!state.isLinked){showToast(state.lang==="fa"?"برای دریافت هدیه، مینی‌اپ را از ربات باز کنید.":"Open the Mini App from the bot to claim.");return;}
+    const btn=$("giftBtn");btn.disabled=true;
+    try{
+      const r=await callMiniApi("claim_gift");
+      if(r.ok){state.dailyClaimed=true;showToast(`+${Number(r.xp_awarded||0)} XP`);if(r.streak_bonus)showToast(`🔥 +${r.streak_bonus} streak bonus`);await loadDashboard();}
+      else{showToast(r.reason==="already_claimed"?(state.lang==="fa"?"هدیه امروز قبلاً دریافت شده.":"Already claimed today."):(r.reason||"Error"));await loadDashboard();}
+    }catch{showToast("Connection error");}
+    finally{btn.disabled=state.dailyClaimed;}
   }
 
-  async function sendTrackToChat(track) {
-    haptic("medium");
-    if (!state.isTelegram) {
-      showToast(t().sentChatErr);
-      return;
-    }
-    try {
-      const r = await callMiniApi("play_track", { track_id: track.id });
-      if (r.ok) {
-        haptic("success");
-        showToast(t().sentChatOk);
-      } else {
-        showToast(r.error || "Error");
-      }
-    } catch {
-      showToast("Connection error");
-    }
+async function sendTrackToChat(track) {
+    if(!state.isTelegram||!state.isLinked){showToast(t().sentChatErr);return;}
+    const key=String(track.id);if(state.busyTracks.has(key))return;
+    state.busyTracks.add(key);document.querySelectorAll(`[data-track-id="${CSS.escape(key)}"]`).forEach(b=>b.disabled=true);
+    try{
+      const r=await callMiniApi("play_track",{track_id:track.id});
+      if(r.ok){haptic("success");showToast(r.xp_awarded>0?`+${r.xp_awarded} XP · ${t().sentChatOk}`:t().sentChatOk);}
+      else showToast(r.reason||r.error||"Error");
+      await loadDashboard();
+    }catch{showToast("Connection error");}
+    finally{state.busyTracks.delete(key);document.querySelectorAll(`[data-track-id="${CSS.escape(key)}"]`).forEach(b=>b.disabled=false);}
   }
 
-  async function submitAiPrompt() {
-    const input = $("aiPrompt");
-    const q = input.value.trim();
-    if (!q) return;
-    haptic("light");
-    input.value = "";
-
-    state.aiHistory.push({ role: "user", text: q });
-    state.aiHistory.push({ role: "ai", text: "⏳ ..." });
-    renderChatMessages();
-
-    if (!state.isTelegram) {
-      setTimeout(() => {
-        state.aiHistory[state.aiHistory.length - 1].text =
-          state.lang === "fa"
-            ? `🦇 پاسخ آزمایشی BatAI برای «${q}»:\n۱. Midnight Echoes — BatMusic\n۲. 505 — Arctic Monkeys\n۳. تقدیر — شادمهر عقیلی\n\nبرای پاسخ زنده BatAI، مینی‌اپ را از داخل @BatMusic_bot باز کنید.`
-            : `🦇 Preview BatAI reply for "${q}":\n1. Midnight Echoes — BatMusic\n2. 505 — Arctic Monkeys\n3. Nightcall — Kavinsky\n\nOpen from @BatMusic_bot for live AI responses.`;
-        renderChatMessages();
-      }, 650);
-      return;
-    }
-
-    try {
-      const r = await callMiniApi("ask_ai", { prompt: q });
-      state.aiHistory[state.aiHistory.length - 1].text = r.reply || r.error || "...";
-      renderChatMessages();
-    } catch {
-      state.aiHistory[state.aiHistory.length - 1].text = "Connection error.";
-      renderChatMessages();
-    }
+async function submitAiPrompt() {
+    const input=$("aiPrompt"),q=input.value.trim();if(q.length<4)return;
+    const form=$("aiForm"),btn=form.querySelector('button[type="submit"]');if(btn)btn.disabled=true;
+    haptic("light");input.value="";state.aiHistory.push({role:"user",text:q});state.aiHistory.push({role:"ai",text:"⏳ ..."});renderChatMessages();
+    if(!state.isTelegram||!state.isLinked){state.aiHistory[state.aiHistory.length-1].text=state.lang==="fa"?"برای پاسخ زنده، مینی‌اپ را از داخل ربات باز کنید.":"Open from the bot for live AI.";renderChatMessages();if(btn)btn.disabled=false;return;}
+    try{
+      const r=await callMiniApi("ask_ai",{prompt:q});
+      state.aiHistory[state.aiHistory.length-1].text=r.reply||r.error||"...";renderChatMessages();
+      if(Number(r.xp_awarded)>0)showToast(`+${r.xp_awarded} XP`);
+      if(Number(r.xp_awarded)>0)await loadDashboard();
+    }catch{state.aiHistory[state.aiHistory.length-1].text="Connection error.";renderChatMessages();}
+    finally{if(btn)btn.disabled=false;}
   }
 
-  async function searchLyrics(e) {
-    if (e) e.preventDefault();
-    const artist = $("lyricsArtist").value.trim();
-    const song = $("lyricsSong").value.trim();
-    if (!song && !artist) return;
-    haptic("light");
-
-    const box = $("lyricsResultBox");
-    box.classList.remove("hidden");
-    $("lyricsResultTitle").textContent = [artist, song].filter(Boolean).join(" — ");
-    $("lyricsResultText").textContent = "⏳ ...";
-
-    if (!state.isTelegram) {
-      setTimeout(() => {
-        $("lyricsResultText").textContent =
-          state.lang === "fa"
-            ? "در حالت پیش‌نمایش مرورگر هستید.\nبا باز کردن مینی‌اپ از داخل @BatMusic_bot، متن کامل آهنگ مستقیماً از سرویس BatLyrics دریافت می‌شود."
-            : "Preview mode active.\nOpen from @BatMusic_bot to fetch live song lyrics via BatLyrics.";
-      }, 500);
-      return;
-    }
-
-    try {
-      let r = await callMiniApi("get_lyrics", { artist, title: song });
-      if (!r.ok && !r.lyrics) {
-        // Fallback through BatAI if dedicated get_lyrics action is not yet wired
-        const fallbackPrompt = state.lang === "fa"
-          ? `متن آهنگ «${song}» از «${artist}» را بنویس`
-          : `Show lyrics or summary for "${song}" by "${artist}"`;
-        r = await callMiniApi("ask_ai", { prompt: fallbackPrompt });
-      }
-      $("lyricsResultText").textContent = r.lyrics || r.reply || (state.lang === "fa" ? "متن آهنگ پیدا نشد." : "Lyrics not found.");
-    } catch {
-      $("lyricsResultText").textContent = "Connection error.";
-    }
+async function searchLyrics(e) {
+    if(e)e.preventDefault();
+    const artist=$("lyricsArtist").value.trim(),song=$("lyricsSong").value.trim();if(!song||!artist)return;
+    const btn=$("lyricsSearchBtn");btn.disabled=true;const box=$("lyricsResultBox");box.classList.remove("hidden");
+    $("lyricsResultTitle").textContent=[artist,song].join(" — ");$("lyricsResultText").textContent="⏳ ...";
+    if(!state.isTelegram||!state.isLinked){$("lyricsResultText").textContent=state.lang==="fa"?"برای دریافت متن واقعی، مینی‌اپ را از داخل ربات باز کنید.":"Open from the bot to fetch real lyrics.";btn.disabled=false;return;}
+    try{
+      const r=await callMiniApi("get_lyrics",{artist,title:song});
+      $("lyricsResultText").textContent=r.lyrics||(state.lang==="fa"?"متن آهنگ پیدا نشد.":"Lyrics not found.");
+      if(Number(r.xp_awarded)>0){showToast(`+${r.xp_awarded} XP`);await loadDashboard();}
+    }catch{$("lyricsResultText").textContent="Connection error.";}
+    finally{btn.disabled=false;}
   }
 
-  // Shop Modal
-  function openShopModal(item) {
+function openShopModal(item) {
     haptic("light");
     state.selectedShopItem = item;
     $("shopModalIcon").textContent = item.icon || "🛍️";
@@ -1151,7 +1031,7 @@
     const item = state.selectedShopItem;
     if (!item) return;
     const price = Number(item.xp_price || 0);
-    const balance = Number(state.profile?.xp_total || 0);
+    const balance = Number(state.profile?.xp_balance || 0);
     if (balance < price) {
       haptic("error");
       showToast(t().notEnoughXp);
@@ -1159,7 +1039,7 @@
     }
 
     if (!state.isTelegram) {
-      state.profile.xp_total -= price;
+      showToast(state.lang === "fa" ? "خرید فقط در تلگرام انجام می‌شود." : "Purchases require Telegram.");
       haptic("success");
       showToast(state.lang === "fa" ? "خرید در حالت پیش‌نمایش انجام شد!" : "Redeemed in preview mode!");
       closeAllModals();
@@ -1168,10 +1048,12 @@
     }
 
     try {
-      const r = await callMiniApi("buy_shop_item", { item_id: item.id });
+      const r = item.owned
+        ? await callMiniApi("equip_item", { item_type: item.category==="theme"?"theme":"badge", item_value: item.id })
+        : await callMiniApi("buy_shop_item", { item_id: item.id });
       if (r.ok) {
         haptic("success");
-        showToast(state.lang === "fa" ? "آیتم با موفقیت فعال شد! 🎉" : "Item redeemed successfully! 🎉");
+        showToast(item.owned ? (state.lang==="fa"?"آیتم تجهیز شد.":"Item equipped.") : (state.lang === "fa" ? "آیتم با موفقیت خریداری شد! 🎉" : "Item purchased! 🎉"));
         closeAllModals();
         await loadDashboard();
       } else {
@@ -1233,16 +1115,18 @@
     };
   });
 
-  $("langToggle").onclick = () => {
-    haptic("light");
-    state.lang = state.lang === "fa" ? "en" : "fa";
-    applyLanguage();
+  $("langToggle").onclick = async () => {
+    haptic("light");state.lang=state.lang==="fa"?"en":"fa";applyLanguage();
+    if(state.isTelegram&&state.isLinked){try{const r=await callMiniApi("update_settings",{language:state.lang});if(!r.ok)throw new Error();}catch{showToast(state.lang==="fa"?"ذخیره زبان انجام نشد.":"Could not save language.");}}
   };
 
   $("themeBtn").onclick = () => {
     haptic("light");
-    const nextIdx = (THEMES.indexOf(state.theme) + 1) % THEMES.length;
-    applyTheme(THEMES[nextIdx]);
+    const unlocked=(state.ownedThemes||["violet"]).filter((x,i,a)=>a.indexOf(x)===i);
+    if(unlocked.length<2){showToast(state.lang==="fa"?"تم دیگری باز نکرده‌اید.":"No other theme unlocked.");switchTab("shop");return;}
+    const nextIdx=(unlocked.indexOf(state.theme)+1)%unlocked.length;
+    const nextTheme=unlocked[nextIdx];
+    if(applyTheme(nextTheme)&&state.isTelegram&&state.isLinked)callMiniApi("equip_item",{item_type:"theme",item_value:nextTheme}).then(r=>{if(!r.ok)showToast("Could not save theme");});
   };
 
   document.querySelectorAll(".swatch").forEach((sw) => {
@@ -1315,6 +1199,11 @@
     };
   });
 
+  $("claimQuestBtn").onclick = claimDailyQuest;
+  $("copyReferralBtn").onclick = async () => {const v=$("referralLinkInput").value;if(!v)return;await navigator.clipboard?.writeText(v);showToast(t().copied);};
+  $("shareReferralBtn").onclick = () => {const v=$("referralLinkInput").value;if(!v)return;const u="https://t.me/share/url?url="+encodeURIComponent(v);if(tg?.openTelegramLink)tg.openTelegramLink(u);else window.open(u,"_blank","noopener");};
+  $("xpHistoryBtn").onclick = loadXpHistory;
+
   // Mini Player & Full Player Events
   $("openFullPlayer").onclick = () => { haptic("light"); openModal("playerModal"); };
   $("miniPlayBtn").onclick = togglePlayPause;
@@ -1349,6 +1238,32 @@
     }
   };
 
+async function claimDailyQuest(){
+    if(!state.isTelegram||!state.isLinked)return showToast("Open from Telegram after linking.");
+    const btn=$("claimQuestBtn");btn.disabled=true;
+    try{const r=await callMiniApi("claim_quest");if(r.ok){showToast(`+${r.xp_awarded||30} XP`);await loadDashboard();}else showToast(r.reason||"Quest incomplete");}
+    catch{showToast("Connection error");}finally{renderQuests();}
+  }
+  function renderQuests(){
+    const q=state.dailyQuests||{};
+    $("questGift").checked=Boolean(q.gift_done);
+    $("questAi").checked=Boolean(q.ai_or_lyrics_done);
+    $("questTrack").checked=Boolean(q.track_done);
+    $("claimQuestBtn").disabled=!(q.gift_done&&q.ai_or_lyrics_done&&q.track_done&&!q.combo_claimed)||!state.isLinked||!state.isTelegram;
+    $("claimQuestBtn").textContent=q.combo_claimed?(state.lang==="fa"?"پاداش دریافت شد":"Bonus claimed"):(state.lang==="fa"?"دریافت پاداش ترکیبی +30 XP":"Claim combo +30 XP");
+  }
+  async function loadXpHistory(){
+    if(!state.isTelegram||!state.isLinked)return showToast("Link your account first.");
+    const btn=$("xpHistoryBtn");btn.disabled=true;
+    try{const r=await callMiniApi("xp_history");const list=$("xpHistoryList");list.textContent="";
+      (r.events||[]).forEach(ev=>{const row=document.createElement("div");row.className="history-row";
+        const label=document.createElement("span");label.textContent=String(ev.action_type||ev.event_type||"XP");
+        const val=document.createElement("strong");const delta=Number(ev.balance_delta??ev.xp_delta??0);val.textContent=(delta>0?"+":"")+delta+" XP";
+        row.append(label,val);list.appendChild(row);});
+      if(!list.children.length)list.textContent=state.lang==="fa"?"هنوز رویدادی ثبت نشده.":"No XP activity yet.";
+    }catch{showToast("Could not load XP history.");}finally{btn.disabled=false;}
+  }
+  
   // Boot
   applyTheme(state.theme);
   applyLanguage();
