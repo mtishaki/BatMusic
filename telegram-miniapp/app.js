@@ -4,20 +4,15 @@
    Auth: Signed Telegram WebApp initData verified server-side.
    ========================================================= */
 
-(async () => {
+(() => {
   "use strict";
 
-  // The Telegram SDK is loaded asynchronously by index.html. Wait briefly for it,
-  // but never let a slow or blocked CDN prevent the Mini App UI from rendering.
-  const telegramSdkDeadline = Date.now() + 5000;
-  while (!window.Telegram?.WebApp && Date.now() < telegramSdkDeadline) {
-    await new Promise((resolve) => setTimeout(resolve, 100));
-  }
-
+  // Render immediately. Telegram's SDK is loaded asynchronously; its load event
+  // reconnects the authenticated context without blocking the first paint.
   const API_URL = "https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-telegram-bot";
-  const tg = window.Telegram?.WebApp || null;
-  const hasTelegramInitData = Boolean(typeof tg?.initData === "string" && tg.initData.trim().length > 0);
-  const telegramUnsafeUser = tg?.initDataUnsafe?.user || null;
+  let tg = window.Telegram?.WebApp || null;
+  let hasTelegramInitData = Boolean(typeof tg?.initData === "string" && tg.initData.trim().length > 0);
+  let telegramUnsafeUser = tg?.initDataUnsafe?.user || null;
 
   if (tg) {
     try {
@@ -326,7 +321,7 @@
   // Per-user stale-while-revalidate cache. Cache is presentation data only;
   // every write/action still requires a fresh server response.
   const telegramCacheUserId = String(telegramUnsafeUser?.id || "");
-  const bootstrapCacheKey = telegramCacheUserId ? "bat_bootstrap_v2_" + telegramCacheUserId : "";
+  let bootstrapCacheKey = telegramCacheUserId ? "bat_bootstrap_v2_" + telegramCacheUserId : "";
   function saveBootstrapCache() {
     if (!bootstrapCacheKey || !state.isTelegram) return;
     try {
@@ -1429,11 +1424,45 @@ async function claimDailyQuest(){
   }
   $("fpRange").oninput=(e)=>{if(Number.isFinite(realAudio.duration)&&realAudio.duration>0)realAudio.currentTime=realAudio.duration*Number(e.target.value)/100;state.progressPct=Number(e.target.value);updatePlayerProgress();};
 
-  // Boot: restore the last valid per-user snapshot before any network request.
+  // Boot immediately; do not wait for Telegram's CDN before showing the interface.
   restoreBootstrapCache();
   renderAllDynamic();
   applyTheme(state.theme);
   applyLanguage();
   setInterval(renderGiftCountdown,1000);
   void loadDashboard();
+
+  function connectTelegramWebApp() {
+    const webApp = window.Telegram?.WebApp;
+    if (!webApp || webApp === tg) return;
+    tg = webApp;
+    hasTelegramInitData = Boolean(typeof tg.initData === "string" && tg.initData.trim().length > 0);
+    telegramUnsafeUser = tg.initDataUnsafe?.user || null;
+    state.isTelegram = true;
+    state.hasTelegramInitData = hasTelegramInitData;
+    if (!localStorage.getItem("bat_lang")) {
+      state.lang = (telegramUnsafeUser?.language_code || "fa").startsWith("en") ? "en" : "fa";
+    }
+    const userId = String(telegramUnsafeUser?.id || "");
+    bootstrapCacheKey = userId ? "bat_bootstrap_v2_" + userId : "";
+    try {
+      tg.ready();
+      tg.expand();
+      if (typeof tg.setHeaderColor === "function") tg.setHeaderColor("#06070d");
+      if (typeof tg.setBackgroundColor === "function") tg.setBackgroundColor("#06070d");
+    } catch (_) {}
+    restoreBootstrapCache();
+    renderAllDynamic();
+    applyTheme(state.theme);
+    applyLanguage();
+    void loadDashboard();
+  }
+
+  // The SDK may have loaded before or after app.js; support both orders.
+  if (window.Telegram?.WebApp) {
+    connectTelegramWebApp();
+  } else {
+    document.querySelector('script[src*="telegram-web-app.js"]')
+      ?.addEventListener("load", connectTelegramWebApp, { once: true });
+  }
 })();
