@@ -91,7 +91,7 @@ function t(
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
+  "Access-Control-Allow-Methods": "GET, HEAD, POST, OPTIONS",
 };
 
 function response(body: unknown, status = 200): Response {
@@ -207,6 +207,7 @@ function buildMainReplyKeyboard(): Obj {
       ["🎵 آهنگ‌های من", "📊 امتیاز و استریک"],
       ["🤖 هوش مصنوعی BatAI", "📜 متن آهنگ"],
       ["👤 حساب و رمز ورود", "❓ راهنما"],
+      ["🔗 اتصال اکانت"],
       ["📋 منوها و مینی‌اپ"],
     ],
     resize_keyboard: true,
@@ -240,6 +241,21 @@ async function sayWithMainReplyKeyboard(chat: number, text: string): Promise<voi
     disable_web_page_preview: true, reply_markup: buildMainReplyKeyboard(),
   });
 }
+async function showAccountConnect(chat: number, u: User): Promise<void> {
+  const userId = await linked(u.id);
+  if (userId) {
+    await say(chat, t(u, {
+      fa: "✅ حساب BatMusic شما از قبل متصل است. برای تغییر حساب ابتدا دستور <code>/unlink</code> را بفرست و سپس دوباره این دکمه را بزن.",
+      en: "✅ Your BatMusic account is already linked. To switch accounts, send <code>/unlink</code> first, then tap this button again.",
+    }), [[{ text: "🎧 باز کردن BatMusic", web_app: { url: "https://mtishaki.github.io/BatMusic/telegram-miniapp/" } }]]);
+    return;
+  }
+  await say(chat, t(u, {
+    fa: "🔗 <b>اتصال حساب BatMusic</b>\n۱) مینی‌اپ را از دکمه زیر باز کن.\n۲) در صفحه اصلی روی «اتصال اکانت» بزن.\n۳) کد ۶ رقمی اپ BatMusic را وارد کن.\n\nهمچنین می‌توانی کد را با دستور <code>/link 123456</code> ارسال کنی.",
+    en: "🔗 <b>Connect your BatMusic account</b>\n1) Open the Mini App below.\n2) Tap “Connect account”.\n3) Enter the 6-digit code from the BatMusic app.\n\nYou can also send <code>/link 123456</code>.",
+  }), [[{ text: "🔗 اتصال در مینی‌اپ", web_app: { url: "https://mtishaki.github.io/BatMusic/telegram-miniapp/" } }]]);
+}
+
 async function showMiniAppLaunch(chat: number): Promise<void> {
   await say(chat, "🎧 <b>برای اجرای BatMusic روی دکمه زیر بزن:</b>", [
     [{ text: "🚀 اجرای BatMusic", web_app: { url: "https://mtishaki.github.io/BatMusic/telegram-miniapp/" } }],
@@ -1144,6 +1160,7 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
         return;
       case "📜 متن آهنگ": await lyrics(chat, u, ""); return;
       case "👤 حساب و رمز ورود": await showCredentials(chat, chatType, u); return;
+      case "🔗 اتصال اکانت": await showAccountConnect(chat, u); return;
       case "❓ راهنما": await help(chat, u); return;
       case "🎧 باز کردن BatMusic": await showMiniAppLaunch(chat); return;
       case "📋 منوها و مینی‌اپ": await showInlineMenu(chat, u); return;
@@ -1604,6 +1621,84 @@ async function miniAppXpHistory(telegramUserId:number):Promise<Obj>{
   return {ok:true,events:Array.isArray(rows)?rows:[]};
 }
 
+async function miniAppListeningHeartbeat(telegramUserId:number, body:Obj):Promise<Obj>{
+  const userId=await linked(telegramUserId);
+  if(!userId)return {ok:false,reason:"not_linked"};
+  const trackId=str(body.track_id,64),sessionId=str(body.session_id,64),elapsed=num(body.elapsed_sec,-1);
+  if(!isUuid(trackId)||!isUuid(sessionId)||!Number.isInteger(elapsed)||elapsed<0||elapsed>86400)
+    return {ok:false,reason:"invalid_heartbeat"};
+  const result=await rpc("award_telegram_listening_xp",{
+    p_user_id:userId,p_telegram_user_id:telegramUserId,p_track_id:trackId,
+    p_session_id:sessionId,p_elapsed_sec:elapsed,
+  });
+  return isObj(result)?result:{ok:false,reason:"heartbeat_failed"};
+}
+
+function encodeBase64Url(value:string):string{
+  const bytes=new TextEncoder().encode(value);
+  let binary="";
+  for(const byte of bytes)binary+=String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+}
+function decodeBase64Url(value:string):string{
+  const normalized=value.replace(/-/g,"+").replace(/_/g,"/");
+  const padded=normalized+"=".repeat((4-normalized.length%4)%4);
+  const binary=atob(padded);
+  return new TextDecoder().decode(Uint8Array.from(binary,c=>c.charCodeAt(0)));
+}
+async function signStreamTicket(payload:string):Promise<string>{
+  return bytesToHex(await hmacSha256(new TextEncoder().encode(TOKEN),"batmusic-stream:"+payload));
+}
+async function miniAppStreamTicket(telegramUserId:number,body:Obj):Promise<Obj>{
+  const userId=await linked(telegramUserId);
+  if(!userId)return {ok:false,reason:"not_linked"};
+  const trackId=str(body.track_id,64);
+  if(!isUuid(trackId))return {ok:false,reason:"invalid_track_id"};
+  const rows=await db("telegram_user_tracks?select=id&telegram_user_id=eq."+telegramUserId+"&id=eq."+encodeURIComponent(trackId)+"&limit=1");
+  if(!Array.isArray(rows)||!isObj(rows[0]))return {ok:false,reason:"track_not_found"};
+  const payload=encodeBase64Url(JSON.stringify({telegram_user_id:telegramUserId,track_id:trackId,exp:Math.floor(Date.now()/1000)+300}));
+  const signature=await signStreamTicket(payload);
+  const ticket=payload+"."+signature;
+  return {ok:true,stream_url:URL_BASE+"/functions/v1/bat-telegram-bot?stream_ticket="+encodeURIComponent(ticket),expires_in:300};
+}
+async function serveTelegramStream(ticket:string,rangeHeader:string|null):Promise<Response>{
+  try{
+    const parts=ticket.split(".");
+    if(parts.length!==2||parts[0].length>2048||! /^[a-f0-9]{64}$/i.test(parts[1]))return response({ok:false,error:"invalid_stream_ticket"},401);
+    const expected=await signStreamTicket(parts[0]);
+    if(!constantTimeStringEqual(expected,parts[1]))return response({ok:false,error:"invalid_stream_ticket"},401);
+    const data=JSON.parse(decodeBase64Url(parts[0]));
+    if(!isObj(data))return response({ok:false,error:"invalid_stream_ticket"},401);
+    const telegramUserId=num(data.telegram_user_id),trackId=str(data.track_id,64),expires=num(data.exp);
+    if(!Number.isSafeInteger(telegramUserId)||telegramUserId<=0||!isUuid(trackId)||expires<Math.floor(Date.now()/1000)||expires>Math.floor(Date.now()/1000)+360)return response({ok:false,error:"expired_stream_ticket"},401);
+    const rows=await db("telegram_user_tracks?select=telegram_file_id,mime_type,media_type&telegram_user_id=eq."+telegramUserId+"&id=eq."+encodeURIComponent(trackId)+"&limit=1");
+    if(!Array.isArray(rows)||!isObj(rows[0]))return response({ok:false,error:"track_not_found"},404);
+    const fileId=str(rows[0].telegram_file_id,512);
+    if(!fileId)return response({ok:false,error:"track_file_missing"},404);
+    const fileInfo=await tg("getFile",{file_id:fileId});
+    if(!isObj(fileInfo)||!str(fileInfo.file_path,1024))return response({ok:false,error:"telegram_file_unavailable"},502);
+    const headers:HeadersInit={};
+    if(rangeHeader&&/^bytes=\\d*-\\d*(,bytes=\\d*-\\d*)*$/.test(rangeHeader))headers["Range"]=rangeHeader;
+    const upstream=await fetchTimeout("https://api.telegram.org/file/bot"+TOKEN+"/"+str(fileInfo.file_path,1024),{headers},12000);
+    if(!upstream.ok&&upstream.status!==206)return response({ok:false,error:"stream_unavailable"},502);
+    const outHeaders=new Headers({
+      ...CORS_HEADERS,
+      "Cache-Control":"private, no-store",
+      "Accept-Ranges":"bytes",
+      "Content-Type":upstream.headers.get("content-type")||str(rows[0].mime_type,120)||"audio/mpeg",
+    });
+    for(const name of ["content-length","content-range"]) {
+      const value=upstream.headers.get(name);
+      if(value)outHeaders.set(name,value);
+    }
+    outHeaders.set("Access-Control-Expose-Headers","Accept-Ranges, Content-Length, Content-Range");
+    return new Response(upstream.body,{status:upstream.status,headers:outHeaders});
+  }catch(error){
+    console.error("[bat-telegram-bot] stream_proxy_failed",{code:error instanceof Error?error.message.slice(0,80):"unknown"});
+    return response({ok:false,error:"stream_unavailable"},502);
+  }
+}
+
 async function miniAppTracks(telegramUserId:number, knownUserId?:string):Promise<Obj>{
   const userId=knownUserId||await linked(telegramUserId); if(!userId)return {ok:false,reason:"not_linked"};
   const [rows,favorites]=await Promise.all([
@@ -1720,6 +1815,8 @@ async function handleMiniAppRequest(body: Obj): Promise<Response> {
       case "claim_gift": case "claim_daily_gift": return response(await miniAppClaimGift(telegramUser.id));
       case "claim_quest": return response(await miniAppClaimQuest(telegramUser.id));
       case "play_track": return response(await miniAppPlayTrack(telegramUser.id,body));
+       case "stream_ticket": return response(await miniAppStreamTicket(telegramUser.id,body));
+       case "listening_heartbeat": return response(await miniAppListeningHeartbeat(telegramUser.id,body));
       case "toggle_favorite": return response(await miniAppToggleFavorite(telegramUser.id,body));
       case "ask_ai": {const uid=await linked(telegramUser.id);if(!uid)return response({ok:false,reason:"not_linked"});return response(await miniAppAskAi(uid,body));}
       case "get_lyrics": {const uid=await linked(telegramUser.id);if(!uid)return response({ok:false,reason:"not_linked"});return response(await miniAppGetLyrics(uid,body));}
@@ -1743,7 +1840,12 @@ async function handleRequest(req: Request): Promise<Response> {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS_HEADERS });
   }
-  if (req.method === "GET") return response({ ok: true, service: "bat-telegram-bot" });
+  if (req.method === "GET" || req.method === "HEAD") {
+    const streamTicket=new URL(req.url).searchParams.get("stream_ticket");
+    if(streamTicket)return await serveTelegramStream(streamTicket,req.headers.get("Range"));
+    if(req.method==="HEAD")return new Response(null,{status:200,headers:CORS_HEADERS});
+    return response({ ok: true, service: "bat-telegram-bot" });
+  }
   if (req.method !== "POST") return response({ ok: false, error: "method_not_allowed" }, 405);
   if (!TOKEN || !URL_BASE || !SERVICE) return response({ ok: false, error: "server_not_configured" }, 503);
 
