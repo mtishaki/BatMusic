@@ -498,8 +498,8 @@ async function help(chat: number, u?: User): Promise<void> {
   await say(
     chat,
     t(u, {
-      fa: "<b>دستورات BatMusic</b>\n/start — شروع و انتخاب زبان\n/lang — تغییر زبان\n/link کد — اتصال حساب\n/register — ساخت حساب\n/credentials — ایمیل ورود\n/reset_password — بازنشانی رمز\n/unlink — قطع اتصال\n/profile — پروفایل\n/xp — امتیاز\n/streak — استمرار روزانه\n/gift — هدیه روزانه\n/premium — اشتراک\n/shop — فروشگاه\n/leaderboard — برترین‌ها\n/tracks — کتابخانه\n/search نام — جستجو\n/play شناسه — ارسال آهنگ\n/lyrics آهنگ - خواننده — متن آهنگ\n/ai پرسش — دستیار هوشمند",
-      en: "<b>BatMusic commands</b>\n/start — Start & language\n/lang — Change language\n/link code — Link account\n/register — Create account\n/credentials — Login email\n/reset_password — Reset password\n/unlink — Unlink\n/profile — Profile\n/xp — XP\n/streak — Daily streak\n/gift — Daily gift\n/premium — Premium\n/shop — Shop\n/leaderboard — Leaderboard\n/tracks — Library\n/search name — Search\n/play ID — Send track\n/lyrics song - artist — Lyrics\n/ai prompt — AI assistant",
+      fa: "<b>دستورات BatMusic</b>\n/start — شروع و انتخاب زبان\n/lang — تغییر زبان\n/link کد — اتصال حساب\n/register — ساخت حساب\n/credentials — ایمیل ورود\n/reset_password — بازنشانی رمز\n/unlink — قطع اتصال\n/profile — پروفایل\n/xp — امتیاز\n/streak — استمرار روزانه\n/gift — هدیه روزانه\n/premium — اشتراک\n/shop — فروشگاه\n/leaderboard — برترین‌ها\n/tracks — کتابخانه\n/search نام — جستجو\n/play شناسه — ارسال آهنگ\n/lyrics آهنگ - خواننده — متن آهنگ\n/ai پرسش — فقط در پاسخ به پیام ربات",
+      en: "<b>BatMusic commands</b>\n/start — Start & language\n/lang — Change language\n/link code — Link account\n/register — Create account\n/credentials — Login email\n/reset_password — Reset password\n/unlink — Unlink\n/profile — Profile\n/xp — XP\n/streak — Daily streak\n/gift — Daily gift\n/premium — Premium\n/shop — Shop\n/leaderboard — Leaderboard\n/tracks — Library\n/search name — Search\n/play ID — Send track\n/lyrics song - artist — Lyrics\n/ai prompt — only as a reply to the bot",
       es: "<b>Comandos de BatMusic</b>\n/start — Inicio e idioma\n/lang — Cambiar idioma\n/link código — Vincular cuenta\n/unlink — Desvincular\n/profile — Perfil\n/xp — XP\n/streak — Racha diaria\n/gift — Regalo diario\n/premium — Premium\n/shop — Tienda\n/leaderboard — Ranking\n/tracks — Biblioteca\n/search nombre — Buscar\n/play ID — Enviar pista\n/lyrics canción - artista — Letra\n/ai consulta — Asistente IA",
       de: "<b>BatMusic-Befehle</b>\n/start — Start & Sprache\n/lang — Sprache ändern\n/link code — Konto verknüpfen\n/unlink — Trennen\n/profile — Profil\n/xp — XP\n/streak — Tages-Serie\n/gift — Tagesgeschenk\n/premium — Premium\n/shop — Shop\n/leaderboard — Bestenliste\n/tracks — Bibliothek\n/search name — Suchen\n/play ID — Song senden\n/lyrics song - artist — Songtext\n/ai frage — KI-Assistent",
       ar: "<b>أوامر BatMusic</b>\n/start — البدء واللغة\n/lang — تغيير اللغة\n/link رمز — ربط الحساب\n/unlink — إلغاء الربط\n/profile — الملف الشخصي\n/xp — نقاط XP\n/streak — السلسلة اليومية\n/gift — الهدية اليومية\n/premium — اشتراك\n/shop — المتجر\n/leaderboard — المتصدرون\n/tracks — المكتبة\n/search اسم — بحث\n/play معرف — إرسال أغنية\n/lyrics أغنية - فنان — كلمات\n/ai سؤال — مساعد ذكي",
@@ -965,7 +965,7 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
   const first = candidates.find((v) => Boolean(v.syncedLyrics || v.plainLyrics)) || candidates[0];
   let record: Obj = first;
   const recId = num(first.id);
-  if (recId > 0) {
+  if (recId > 0 && !first.plainLyrics && !first.syncedLyrics) {
     try {
       const full = await callFunction("bat-lyrics", { action: "getById", id: recId });
       if (isObj(full)) {
@@ -1235,7 +1235,7 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
         if (await needLink(chat, u)) { await showXp(chat, u); await streak(chat, u); }
         return;
       case "🤖 هوش مصنوعی BatAI":
-        await say(chat, "🤖 <b>راهنمای BatAI</b>\\nپیام خودت را بنویس یا از دستور زیر استفاده کن:\\n<code>/ai پیشنهاد آهنگ‌های فضایی بده</code>");
+        await say(chat, "🤖 <b>راهنمای BatAI</b>\\nبرای استفاده، روی یکی از پیام‌های خود ربات ریپلای کن و سوالت را بنویس.\\nیا دستور <code>/ai پیشنهاد آهنگ‌های فضایی بده</code> را در پاسخ به پیام ربات بفرست.");
         return;
       case "📜 متن آهنگ": await lyrics(chat, u, ""); return;
       case "👤 حساب و رمز ورود": await showCredentials(chat, chatType, u); return;
