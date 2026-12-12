@@ -939,15 +939,27 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
     await say(chat, t(u, { fa: "مثال: /lyrics Starlight - Muse", en: "Example: /lyrics Starlight - Muse" }));
     return;
   }
-  const parts = query.split(/\s+-\s+|\s+از\s+/);
+  const parts = query.split(/\\s+-\\s+|\\s+از\\s+/);
   const trackName = str(parts[0], 120);
   const artistName = parts.length > 1 ? str(parts.slice(1).join(" "), 120) : "";
   const searchRes = await callFunction("bat-lyrics", {
     action: "search", query: query.slice(0, 180), trackName, artistName,
   });
   const candidates = extractLyricsTracks(searchRes);
+  const sourceLinks = isObj(searchRes) && Array.isArray(searchRes.sources)
+    ? searchRes.sources.filter(isObj).filter((item) =>
+        typeof item.url === "string" && item.url.startsWith("https://www.google.com/search?")
+      ).slice(0, 10)
+    : [];
+  const sourceKeyboard = sourceLinks.map((item) => [{
+    text: str(item.name, 50) || "جست‌وجوی متن آهنگ",
+    url: str(item.url, 1000),
+  }]);
   if (!candidates.length) {
-    await say(chat, t(u, { fa: "آهنگی با این مشخصات پیدا نشد. نام خواننده و عنوان را دقیق‌تر بفرست.", en: "No matching track was found. Try a more exact title and artist." }));
+    await say(chat, t(u, {
+      fa: "در آرشیو مستقیم نتیجه‌ای پیدا نشد؛ جست‌وجو در منابع ایرانی و خارجی را از دکمه‌های زیر ادامه بده:",
+      en: "No direct catalog match was found. Continue searching Iranian and international sources below:",
+    }), sourceKeyboard);
     return;
   }
   const record = candidates.find((v) => Boolean(v.trackName || v.artistName)) || candidates[0];
@@ -959,12 +971,15 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
     const userId = await linked(u.id);
     if (userId) await awardXP(userId, "bot", "get_lyrics", 5, "get_lyrics:" + crypto.randomUUID(), 2, { query: query.slice(0,180) });
   } catch { console.error("[bat-telegram-bot] lyrics_xp_failed", { telegramUserId: u.id }); }
+  const resultKeyboard = sourceKeyboard.length
+    ? sourceKeyboard
+    : [[{ text: "🔎 جست‌وجوی متن آهنگ", url: searchUrl }]];
   await say(
     chat,
-    "🎵 <b>آهنگ شناسایی شد</b>\n\n<b>" + esc(foundTitle) + "</b>" +
+    "🎵 <b>آهنگ پیدا شد</b>\n\n<b>" + esc(foundTitle) + "</b>" +
       (foundArtist ? " — " + esc(foundArtist) : "") +
-      "\n\nبرای مشاهده متن در منبع منتشرکننده، از این جست‌وجو استفاده کن:\n<a href=\"" +
-      esc(searchUrl) + "\">🔎 جست‌وجوی متن آهنگ</a>",
+      "\n\nبرای مشاهده متن، منبع دلخواهت را انتخاب کن. منابع ایرانی و بین‌المللی در فهرست زیر هستند:",
+    resultKeyboard,
   );
 }
 function isReplyToAudio(message: Message): Message | null {
@@ -1740,26 +1755,38 @@ async function miniAppAskAi(userId: string, body: Obj): Promise<Obj> {
 }
 
 async function miniAppGetLyrics(userId: string, body: Obj): Promise<Obj> {
-  const artist=str(body.artist||body.artist_name,120), title=str(body.title||body.track_name,120);
-  if(!artist||!title) return {ok:false,reason:"artist_and_title_required"};
-  let result:unknown=null; let lyricsText="";
-  try{
-    result=await callFunction("bat-lyrics",{action:"get",artistName:artist,trackName:title});
-    if(isObj(result)){
-      const tr=isObj(result.track)?result.track:result;
-      lyricsText=str(tr.plainLyrics||tr.syncedLyrics||result.plainLyrics||result.syncedLyrics,12000);
-    }
-    if(!lyricsText){
-      result=await callFunction("bat-lyrics",{action:"search",query:title+" "+artist,trackName:title,artistName:artist});
-      const candidates=extractLyricsTracks(result);
-      const first=candidates.find(x=>x.plainLyrics||x.syncedLyrics);
-      if(first) lyricsText=str(first.plainLyrics||first.syncedLyrics,12000);
-    }
-  }catch{return {ok:false,reason:"lyrics_unavailable"};}
-  if(!lyricsText) return {ok:false,reason:"lyrics_not_found"};
-  let reward:Obj={};
-  try{reward=await awardXP(userId,"miniapp","get_lyrics",5,"get_lyrics:"+crypto.randomUUID(),2,{artist,title});}catch{}
-  return {ok:true,lyrics:lyricsText,xp_awarded:num(reward.xp_awarded),xp_total:reward.xp_total,xp_balance:reward.xp_balance,newly_unlocked_badges:reward.newly_unlocked_badges||[]};
+  const artist = str(body.artist || body.artist_name, 120);
+  const title = str(body.title || body.track_name, 120);
+  if (!title) return { ok: false, reason: "title_required" };
+  let result: unknown;
+  try {
+    result = await callFunction("bat-lyrics", {
+      action: "search",
+      query: [title, artist].filter(Boolean).join(" "),
+      trackName: title,
+      artistName: artist,
+    });
+  } catch {
+    return { ok: false, reason: "lyrics_search_unavailable" };
+  }
+  const sources = isObj(result) && Array.isArray(result.sources) ? result.sources : [];
+  const tracks = extractLyricsTracks(result).slice(0, 10);
+  if (!sources.length && !tracks.length) return { ok: false, reason: "lyrics_not_found" };
+  let reward: Obj = {};
+  try {
+    reward = await awardXP(userId, "miniapp", "get_lyrics", 5, "get_lyrics:" + crypto.randomUUID(), 2, { artist, title });
+  } catch {}
+  return {
+    ok: true,
+    lyrics: "برای مشاهده متن آهنگ، یکی از منابع جست‌وجو را باز کن.",
+    sources,
+    tracks,
+    xp_awarded: num(reward.xp_awarded),
+    xp_total: reward.xp_total,
+    xp_balance: reward.xp_balance,
+    newly_unlocked_badges: reward.newly_unlocked_badges || [],
+    lyricsTextIncluded: false,
+  };
 }
 
 async function miniAppBuyShopItem(telegramUserId: number, body: Obj): Promise<Obj> {
