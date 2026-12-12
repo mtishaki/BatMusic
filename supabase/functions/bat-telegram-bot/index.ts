@@ -1099,7 +1099,9 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
       case "🎁 هدیه روزانه": await gift(chat, u); return;
       case "🏆 برترین‌ها": await leaderboard(chat, u); return;
       case "🎵 آهنگ‌های من": await tracks(chat, u); return;
-      case "📊 امتیاز و استریک": await showXp(chat, u); await streak(chat, u); return;
+      case "📊 امتیاز و استریک":
+        if (await needLink(chat, u)) { await showXp(chat, u); await streak(chat, u); }
+        return;
       case "🤖 هوش مصنوعی BatAI":
         await say(chat, "🤖 <b>راهنمای BatAI</b>\\nپیام خودت را بنویس یا از دستور زیر استفاده کن:\\n<code>/ai پیشنهاد آهنگ‌های فضایی بده</code>");
         return;
