@@ -1239,6 +1239,17 @@
         session_id: state.listenSessionId,
         elapsed_sec: elapsed,
       });
+      if (!r?.ok) {
+        if (r?.reason === "session_must_start_at_zero") {
+          const started = await callMiniApi("listening_heartbeat", {
+            track_id: tr.id,
+            session_id: state.listenSessionId,
+            elapsed_sec: 0,
+          });
+          if (started?.ok) state.listenLastHeartbeat = 0;
+        }
+        return;
+      }
       state.listenLastHeartbeat = elapsed;
       const xp = Number(r.xp_awarded || 0);
       if (r.ok && xp > 0) {
