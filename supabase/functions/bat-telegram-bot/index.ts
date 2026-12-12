@@ -39,6 +39,7 @@ const GIFT_XP = 25;
 
 const SUPPORTED_LANGS: Lang[] = ["fa", "en", "es", "de", "ar"];
 const userLangCache = new Map<number, Lang>();
+const privateChatIds = new Set<number>();
 
 function isObj(v: unknown): v is Obj {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -199,6 +200,20 @@ async function tg(method: string, payload: Obj): Promise<unknown> {
   console.error("[bat-telegram-bot] telegram_error", { method, status: lastStatus });
   throw new Error("telegram_api_error");
 }
+function buildMainReplyKeyboard(): Obj {
+  return {
+    keyboard: [
+      [{ text: "🎧 باز کردن BatMusic", web_app: { url: "https://mtishaki.github.io/BatMusic/telegram-miniapp/" } }],
+      ["🎁 هدیه روزانه", "🏆 برترین‌ها"],
+      ["🎵 آهنگ‌های من", "📊 امتیاز و استریک"],
+      ["🤖 هوش مصنوعی BatAI", "📜 متن آهنگ"],
+      ["👤 حساب و رمز ورود", "❓ راهنما"],
+    ],
+    resize_keyboard: true,
+    is_persistent: true,
+    one_time_keyboard: false,
+  };
+}
 async function say(chat: number, text: string, keyboard?: unknown[][]): Promise<void> {
   const p: Obj = {
     chat_id: chat,
@@ -207,6 +222,7 @@ async function say(chat: number, text: string, keyboard?: unknown[][]): Promise<
     disable_web_page_preview: true,
   };
   if (keyboard) p.reply_markup = { inline_keyboard: keyboard };
+  else if (privateChatIds.has(chat)) p.reply_markup = buildMainReplyKeyboard();
   await tg("sendMessage", p);
 }
 async function answer(id: string, text?: string): Promise<void> {
@@ -328,8 +344,7 @@ async function start(chat: number, u?: User, showLangPicker = true): Promise<voi
       es: "🦇 <b>¡Bienvenido a BatMusic Bot!</b>\n\nVincular cuenta: <code>/link código</code>\nIdioma: <code>/lang</code>\nAyuda: <code>/help</code>\n\nEnvía o reenvía audio para guardarlo en tu biblioteca en la nube.",
       de: "🦇 <b>Willkommen bei BatMusic Bot!</b>\n\nKonto verknüpfen: <code>/link code</code>\nSprache: <code>/lang</code>\nHilfe: <code>/help</code>\n\nSende oder leite Audio weiter, um es in deiner Cloud-Bibliothek zu speichern.",
       ar: "🦇 <b>مرحباً بك في BatMusic Bot!</b>\n\nربط الحساب: <code>/link رمز</code>\nاللغة: <code>/lang</code>\nالمساعدة: <code>/help</code>\n\nأرسل أو أعد توجيه ملف صوتي لحفظه في مكتبتك السحابية.",
-    }),
-    menu(u),
+    })
   );
 }
 async function setLangCommand(chat: number, u: User, arg: string): Promise<void> {
@@ -348,8 +363,7 @@ async function setLangCommand(chat: number, u: User, arg: string): Promise<void>
       es: "✅ Idioma del bot establecido en <b>Español</b>.",
       de: "✅ Bot-Sprache auf <b>Deutsch</b> gesetzt.",
       ar: "✅ تم ضبط لغة البوت على <b>العربية</b>.",
-    }),
-    menu(updatedUser),
+    })
   );
 }
 async function help(chat: number, u?: User): Promise<void> {
@@ -361,8 +375,7 @@ async function help(chat: number, u?: User): Promise<void> {
       es: "<b>Comandos de BatMusic</b>\n/start — Inicio e idioma\n/lang — Cambiar idioma\n/link código — Vincular cuenta\n/unlink — Desvincular\n/profile — Perfil\n/xp — XP\n/streak — Racha diaria\n/gift — Regalo diario\n/premium — Premium\n/shop — Tienda\n/leaderboard — Ranking\n/tracks — Biblioteca\n/search nombre — Buscar\n/play ID — Enviar pista\n/lyrics canción - artista — Letra\n/ai consulta — Asistente IA",
       de: "<b>BatMusic-Befehle</b>\n/start — Start & Sprache\n/lang — Sprache ändern\n/link code — Konto verknüpfen\n/unlink — Trennen\n/profile — Profil\n/xp — XP\n/streak — Tages-Serie\n/gift — Tagesgeschenk\n/premium — Premium\n/shop — Shop\n/leaderboard — Bestenliste\n/tracks — Bibliothek\n/search name — Suchen\n/play ID — Song senden\n/lyrics song - artist — Songtext\n/ai frage — KI-Assistent",
       ar: "<b>أوامر BatMusic</b>\n/start — البدء واللغة\n/lang — تغيير اللغة\n/link رمز — ربط الحساب\n/unlink — إلغاء الربط\n/profile — الملف الشخصي\n/xp — نقاط XP\n/streak — السلسلة اليومية\n/gift — الهدية اليومية\n/premium — اشتراك\n/shop — المتجر\n/leaderboard — المتصدرون\n/tracks — المكتبة\n/search اسم — بحث\n/play معرف — إرسال أغنية\n/lyrics أغنية - فنان — كلمات\n/ai سؤال — مساعد ذكي",
-    }),
-    menu(u),
+    })
   );
 }
 async function link(chat: number, u: User, code: string): Promise<void> {
@@ -416,8 +429,7 @@ async function link(chat: number, u: User, code: string): Promise<void> {
     t(u, {
       fa: "✅ حساب متصل شد. XP، سطح، VIP و موجودی فروشگاه حفظ شده‌اند.",
       en: "✅ Account linked. Your XP, level, VIP, and shop inventory are unchanged.",
-    }),
-    menu(u),
+    })
   );
 }
 async function unlink(chat: number, u: User): Promise<void> {
@@ -453,8 +465,7 @@ async function showProfile(chat: number, u: User): Promise<void> {
       (active ? t(u, { fa: "فعال", en: "Active" }) : t(u, { fa: "غیرفعال", en: "Inactive" })) +
       "</b>\n📦 Plan: <b>" +
       esc(p.vip_plan || p.subscription_type || "free") +
-      "</b>",
-    menu(u),
+      "</b>"
   );
 }
 async function showXp(chat: number, u: User): Promise<void> {
@@ -1082,6 +1093,21 @@ async function savePendingReferral(telegramUserId:number, inviterProfileId:strin
   });
 }
 async function textCommand(chat: number, chatType: string, u: User, text: string): Promise<void> {
+  // Persian Reply Keyboard labels are aliases for existing handlers in private chats only.
+  if (chatType === "private" && chat === u.id) {
+    switch (text.trim()) {
+      case "🎁 هدیه روزانه": await gift(chat, u); return;
+      case "🏆 برترین‌ها": await leaderboard(chat, u); return;
+      case "🎵 آهنگ‌های من": await tracks(chat, u); return;
+      case "📊 امتیاز و استریک": await showXp(chat, u); await streak(chat, u); return;
+      case "🤖 هوش مصنوعی BatAI":
+        await say(chat, "🤖 <b>راهنمای BatAI</b>\\nپیام خودت را بنویس یا از دستور زیر استفاده کن:\\n<code>/ai پیشنهاد آهنگ‌های فضایی بده</code>");
+        return;
+      case "📜 متن آهنگ": await lyrics(chat, u, ""); return;
+      case "👤 حساب و رمز ورود": await showCredentials(chat, chatType, u); return;
+      case "❓ راهنما": await help(chat, u); return;
+    }
+  }
   const match = text.trim().match(/^\/([a-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
   if (!match) {
     if (await linked(u.id)) await ai(chat, u, text);
@@ -1175,6 +1201,7 @@ async function updateHandler(update: Update): Promise<void> {
       if (!chat) return;
       const data = str(c.data, 100);
       const callbackChat = c.message?.chat;
+      if (callbackChat?.type === "private" && callbackChat.id === c.from.id) privateChatIds.add(chat);
       if (data === "pwreset:confirm" || data === "pwreset:cancel") {
         if (callbackChat) await confirmPasswordReset(chat, callbackChat.type, c.from, data === "pwreset:confirm");
         return;
@@ -1234,6 +1261,7 @@ async function updateHandler(update: Update): Promise<void> {
     }
     const m = update.message;
     if (!m?.from) return;
+    if (m.chat.type === "private" && m.chat.id === m.from.id) privateChatIds.add(m.chat.id);
     if (m.audio || m.voice || m.document) {
       await saveAudio(m.chat.id, m.from, m);
       return;
