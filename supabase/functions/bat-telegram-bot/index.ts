@@ -1021,7 +1021,8 @@ async function ai(chat: number, u: User, prompt: string): Promise<void> {
     prompt: prompt.slice(0, 1200),
     max_tokens: 256,
     provider: "openrouter",
-    system: "You are BatAI in BatMusic. Reply in the user's language, accurately and briefly. Never claim actions you did not perform." ,
+    model: "openrouter/free",
+    system: "You are BatAI in BatMusic. Reply in the user's language, accurately and briefly. Never claim actions you did not perform.",
   });
   const choices = isObj(result) && Array.isArray(result.choices) ? result.choices : [];
   const first = choices[0];
