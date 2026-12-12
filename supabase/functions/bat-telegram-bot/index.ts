@@ -1013,7 +1013,7 @@ function isReplyToAudio(message: Message): Message | null {
 }
 function isLyricsRequest(text: string): boolean {
   const value = text.trim().toLowerCase();
-  return /^(?:متن\s+آهنگ|متن\s+اهنگ|lyrics|/lyrics)(?:\s|$)/i.test(value);
+  return value.startsWith("متن آهنگ") || value.startsWith("متن اهنگ") || value.startsWith("lyrics") || value.startsWith("/lyrics");
 }
 function getAudioLyricsQuery(message: Message): string {
   const audio = message.audio;
