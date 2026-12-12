@@ -1327,10 +1327,9 @@ async function claimDailyQuest(){
     updatePlayerUI();renderTracks();
     try{
       if(!state.isTelegram||!state.hasTelegramInitData)throw new Error("OPEN_FROM_TELEGRAM");
-      const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":tg.initData},body:JSON.stringify({miniapp_action:"stream_track",track_id:state.tracks[idx].id})});
-      if(!res.ok){let msg="STREAM_FAILED";try{const e=await res.json();msg=e.error||msg;}catch(_){}throw new Error(msg);}
-      const blob=await res.blob();if(!blob.size||!blob.type.startsWith("audio/"))throw new Error("INVALID_AUDIO_STREAM");
-      state.audioObjectUrl=URL.createObjectURL(blob);realAudio.src=state.audioObjectUrl;await realAudio.play();
+      const ticket=await callMiniApi("stream_ticket",{track_id:state.tracks[idx].id});
+      if(!ticket.ok||!ticket.stream_url)throw new Error(ticket.reason||ticket.error||"STREAM_TICKET_FAILED");
+      realAudio.crossOrigin="anonymous";realAudio.src=ticket.stream_url;await realAudio.play();
       state.isPlaying=true;updatePlayerUI();renderTracks();
     }catch(e){state.isPlaying=false;updatePlayerUI();renderTracks();const msg=e instanceof Error?e.message:"PLAYBACK_FAILED";showToast(msg==="OPEN_FROM_TELEGRAM"?(state.lang==="fa"?"مینی‌اپ را از تلگرام باز کن.":"Open inside Telegram."):(state.lang==="fa"?"خطای پخش: "+msg:"Playback error: "+msg));}
   }
