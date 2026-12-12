@@ -1435,10 +1435,10 @@
       state.streakDays = Number(data.streak_days || 0);
       state.dailyClaimed = Boolean(data.daily_claimed);
       state.nextGiftAt = data.next_gift_at || null;
-      state.tracks = Array.isArray(data.tracks) ? data.tracks : [];
+      if (Array.isArray(data.tracks)) state.tracks = data.tracks;
       state.favorites = new Set(state.tracks.filter((x) => x.is_favorite).map((x) => String(x.id)));
-      state.shop = Array.isArray(data.shop) ? data.shop : [];
-      state.leaderboard = Array.isArray(data.leaderboard) ? data.leaderboard : [];
+      if (Array.isArray(data.shop)) state.shop = data.shop;
+      if (Array.isArray(data.leaderboard)) state.leaderboard = data.leaderboard;
       state.leaderboardUpdatedAt = data.leaderboard_updated_at || new Date().toISOString();
       state.badges = Array.isArray(data.badges) ? data.badges : [];
       state.dailyQuests = data.daily_quests || {};
@@ -1450,15 +1450,13 @@
       }
       state.theme = data.profile?.equipped_theme || "violet";
 
+      // Keep optional sections lazy: load the home preview after the core profile is visible.
       loadedSections.clear();
-      loadedSections.add("tracks");
-      loadedSections.add("shop");
-      loadedSections.add("leaderboard");
-
       applyTheme(state.theme, true);
       applyLanguage();
       state.hasCachedBootstrap = true;
       saveBootstrapCache();
+      void loadSection("tracks");
     } catch (error) {
       const code = error instanceof Error ? error.message : "NETWORK_ERROR";
       showNetworkBanner(code);
