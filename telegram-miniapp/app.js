@@ -1182,7 +1182,9 @@ function openShopModal(item) {
   }
   setInterval(refreshLiveLeaderboard, 15000);
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) void refreshLiveLeaderboard();
+    // Re-check the Telegram account link and reload the complete snapshot when
+    // the user returns from the bot after /register or /link.
+    if (!document.hidden) void loadDashboard();
   });
 
   function switchTab(tabName) {
