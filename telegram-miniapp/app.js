@@ -1307,7 +1307,12 @@
     state.currentTrackIndex = idx;
     state.progressPct = 0;
     state.isPlaying = false;
-    state.listenSessionId = typeof crypto?.randomUUID === "function" ? crypto.randomUUID() : String(Date.now());
+    state.listenSessionId = typeof crypto?.randomUUID === "function"
+      ? crypto.randomUUID()
+      : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+          const n = Math.floor(Math.random() * 16);
+          return (c === "x" ? n : (n & 3) | 8).toString(16);
+        });
     state.listenActiveSeconds = 0;
     state.listenLastHeartbeat = 0;
     state.listenXpAwardedForTrack = false;
@@ -1321,6 +1326,14 @@
       if (!state.isTelegram || !state.hasTelegramInitData) throw new Error("OPEN_FROM_TELEGRAM");
       const ticket = await callMiniApi("stream_ticket", { track_id: state.tracks[idx].id });
       if (!ticket.ok || !ticket.stream_url) throw new Error(ticket.reason || ticket.error || "STREAM_TICKET_FAILED");
+      // Start the server-validated listening session at zero before the first timed heartbeat.
+      try {
+        await callMiniApi("listening_heartbeat", {
+          track_id: state.tracks[idx].id,
+          session_id: state.listenSessionId,
+          elapsed_sec: 0,
+        });
+      } catch (_) {}
       realAudio.crossOrigin = "anonymous";
       realAudio.src = ticket.stream_url;
       await realAudio.play();
