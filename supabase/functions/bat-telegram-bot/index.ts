@@ -1446,7 +1446,7 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
     db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)).catch(() => []),
     db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1").catch(() => []),
     dbCount("profiles?select=id,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&or=(xp_total.gt." + num(p.xp_total) + ",and(xp_total.eq." + num(p.xp_total) + ",id.lt." + encodeURIComponent(userId) + "))").catch(() => 0),
-    db("user_settings?select=language&user_id=eq." + encodeURIComponent(userId) + "&limit=1").catch(() => []),
+    db("user_settings?select=language,leaderboard_visibility,profile_visibility&user_id=eq." + encodeURIComponent(userId) + "&limit=1").catch(() => []),
     miniAppTracks(telegramUser.id, userId).catch(() => ({ok:false,tracks:[]})),
     miniAppShop(telegramUser.id, userId).catch(() => ({ok:false,shop:[],owned_themes:["violet"],owned_badges:[]})),
     miniAppLeaderboard(telegramUser.id, userId).catch(() => ({ok:false,leaderboard:[]})),
@@ -1470,6 +1470,7 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
     gift_done: dailyClaimed, ai_or_lyrics_done:false, track_done:false, combo_claimed:false,
   };
   const myRank = num(rankCount) + 1;
+  const setting = Array.isArray(settingsRows) && isObj(settingsRows[0]) ? settingsRows[0] : {};
   const xpTotal = num(p.xp_total, num(p.xp));
   const xpBalance = num(p.xp_balance, xpTotal);
   const profileData = {
@@ -1491,7 +1492,9 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
     owned_themes:isObj(shopResult)&&Array.isArray(shopResult.owned_themes)?shopResult.owned_themes:["violet"],
     owned_badges:isObj(shopResult)&&Array.isArray(shopResult.owned_badges)?shopResult.owned_badges:[],
     leaderboard:isObj(leaderboardResult)&&Array.isArray(leaderboardResult.leaderboard)?leaderboardResult.leaderboard:[],
-    language:Array.isArray(settingsRows)&&isObj(settingsRows[0])?str(settingsRows[0].language,2)||"fa":"fa",
+    language:str(setting.language,2)||"fa",
+    leaderboard_visible:setting.leaderboard_visibility!==false,
+    profile_visible:setting.profile_visibility!==false,
   };
 }
 
@@ -1587,11 +1590,22 @@ async function miniAppEquipItem(telegramUserId:number,body:Obj):Promise<Obj>{
   return isObj(result)?result:{ok:false,reason:"equip_failed"};
 }
 async function miniAppUpdateSettings(telegramUserId:number,body:Obj):Promise<Obj>{
-  const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
-  const language=str(body.language,2); if(language!=="fa"&&language!=="en") return {ok:false,reason:"invalid_language"};
-  await db("user_settings?user_id=eq."+encodeURIComponent(userId),{method:"PATCH",body:JSON.stringify({language})});
-  return {ok:true,language};
+  const userId=await linked(telegramUserId); if(!userId)return {ok:false,reason:"not_linked"};
+  const patch:Obj={};
+  if(body.language!==undefined){
+    const language=str(body.language,2);
+    if(language!=="fa"&&language!=="en")return {ok:false,reason:"invalid_language"};
+    patch.language=language;
+  }
+  if(body.leaderboard_visibility!==undefined){
+    if(typeof body.leaderboard_visibility!=="boolean")return {ok:false,reason:"invalid_visibility"};
+    patch.leaderboard_visibility=body.leaderboard_visibility;
+  }
+  if(!Object.keys(patch).length)return {ok:false,reason:"no_settings"};
+  await db("user_settings?user_id=eq."+encodeURIComponent(userId),{method:"PATCH",body:JSON.stringify(patch)});
+  return {ok:true,...patch};
 }
+
 async function miniAppXpHistory(telegramUserId:number):Promise<Obj>{
   const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
   const rows=await db("xp_events?select=id,source,action_type,xp_delta,balance_delta,meta,created_at&user_id=eq."+encodeURIComponent(userId)+"&order=created_at.desc&limit=20");
@@ -1610,7 +1624,7 @@ async function miniAppTracks(telegramUserId:number, knownUserId?:string):Promise
 async function miniAppShop(telegramUserId:number, knownUserId?:string):Promise<Obj>{
   const userId=knownUserId||await linked(telegramUserId); if(!userId)return {ok:false,reason:"not_linked"};
   const [rows,inventory,legacy]=await Promise.all([
-    db("shop_items?select=id,category,title_fa,title_en,subtitle_fa,subtitle_en,xp_price,accent_hex,secondary_hex,surface_tint_hex,remote_url,tags_fa,tags_en,rarity_fa,rarity_en,is_featured,premium_days,plan_code&order=category.asc&limit=100"),
+    db("shop_items?select=id,category,title_fa,title_en,subtitle_fa,subtitle_en,xp_price,accent_hex,secondary_hex,surface_tint_hex,asset_file,remote_url,tags_fa,tags_en,rarity_fa,rarity_en,is_featured,premium_days,plan_code&order=category.asc&limit=100"),
     db("user_inventory?select=item_id,item_type,expires_at&user_id=eq."+encodeURIComponent(userId)),
     db("user_shop_inventory?select=item_id&user_id=eq."+encodeURIComponent(userId)),
   ]);
@@ -1621,19 +1635,41 @@ async function miniAppShop(telegramUserId:number, knownUserId?:string):Promise<O
   const shop=(Array.isArray(rows)?rows:[]).filter(isObj).map(item=>{
     const raw=str(item.category,24).toLowerCase();
     const category=raw==="premium"?"vip":raw==="icon"||raw==="frame"?"badge":raw==="banner"?"theme":raw;
-    return {...item,id:item.id,category,owned:owned.has(str(item.id,128)),desc_fa:str(item.subtitle_fa,500),desc_en:str(item.subtitle_en,500)};
+    return {...item,id:item.id,category,raw_category:raw,icon:category==="vip"?"👑":category==="theme"?"🖼️":"🛡️",owned:owned.has(str(item.id,128)),desc_fa:str(item.subtitle_fa,500),desc_en:str(item.subtitle_en,500)};
   });
   return {ok:true,shop,owned_themes:["violet",...shop.filter(x=>x.category==="theme"&&x.owned).map(x=>str(x.id,128))],owned_badges:shop.filter(x=>x.category==="badge"&&x.owned).map(x=>str(x.id,128))};
 }
 async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string):Promise<Obj>{
   const userId=knownUserId||await linked(telegramUserId);if(!userId)return {ok:false,reason:"not_linked"};
-  const rows=await db("profiles?select=id,username,display_name,level,xp_total,is_vip,vip_expires_at,equipped_badge,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc,id.asc&limit=30");
-  return {ok:true,leaderboard:(Array.isArray(rows)?rows:[]).filter(isObj).map((entry,index)=>({
-    id:str(entry.id,64),username:str(entry.username,64),display_name:str(entry.display_name||entry.username||"BatMusic User",80),
-    level:num(entry.level,1),xp_total:num(entry.xp_total),is_vip:entry.is_vip===true,
-    vip_expires_at:entry.vip_expires_at||null,equipped_badge:entry.equipped_badge||null,rank:index+1,
-  }))};
+  const [profileRows,settingRows,telegramRows]=await Promise.all([
+    db("profiles?select=id,username,display_name,avatar_url,level,xp_total,is_vip,vip_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000"),
+    db("user_settings?select=user_id,leaderboard_visibility&limit=2000").catch(()=>[]),
+    db("telegram_accounts?select=user_id&limit=2000").catch(()=>[]),
+  ]);
+  const visibility=new Map<string,boolean>();
+  if(Array.isArray(settingRows))for(const row of settingRows.filter(isObj))visibility.set(str(row.user_id,64),row.leaderboard_visibility!==false);
+  const telegramLinked=new Set<string>();
+  if(Array.isArray(telegramRows))for(const row of telegramRows.filter(isObj))telegramLinked.add(str(row.user_id,64));
+  const visible=(Array.isArray(profileRows)?profileRows:[]).filter(isObj)
+    .filter(entry=>visibility.get(str(entry.id,64))!==false);
+  const leaderboard=visible.map((entry,index)=>{
+    const id=str(entry.id,64),expiry=str(entry.vip_expires_at);
+    const vipActive=entry.is_vip===true&&(!expiry||Date.parse(expiry)>Date.now());
+    const linkedToTelegram=telegramLinked.has(id);
+    return {
+      id,username:str(entry.username,64),
+      display_name:str(entry.display_name||entry.username||"BatMusic User",80),
+      avatar_url:str(entry.avatar_url,1000),level:num(entry.level,1),
+      xp_total:num(entry.xp_total),is_vip:vipActive,
+      vip_expires_at:expiry||null,equipped_badge:entry.equipped_badge||null,
+      is_telegram_linked:linkedToTelegram,
+      platforms:linkedToTelegram?["BatMusic","Telegram"]:["BatMusic"],
+      rank:index+1,
+    };
+  });
+  return {ok:true,leaderboard,total_players:leaderboard.length};
 }
+
 
 async function handleMiniAppRequest(body: Obj): Promise<Response> {
   if(!TOKEN) return response({ok:false,error:"server_not_configured"},503);
