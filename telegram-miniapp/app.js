@@ -4,8 +4,15 @@
    Auth: Signed Telegram WebApp initData verified server-side.
    ========================================================= */
 
-(() => {
+(async () => {
   "use strict";
+
+  // The Telegram SDK is loaded asynchronously by index.html. Wait briefly for it,
+  // but never let a slow or blocked CDN prevent the Mini App UI from rendering.
+  const telegramSdkDeadline = Date.now() + 5000;
+  while (!window.Telegram?.WebApp && Date.now() < telegramSdkDeadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
 
   const API_URL = "https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-telegram-bot";
   const tg = window.Telegram?.WebApp || null;
