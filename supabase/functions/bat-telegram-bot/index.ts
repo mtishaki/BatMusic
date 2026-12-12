@@ -1642,7 +1642,7 @@ async function miniAppShop(telegramUserId:number, knownUserId?:string):Promise<O
 async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string):Promise<Obj>{
   const userId=knownUserId||await linked(telegramUserId);if(!userId)return {ok:false,reason:"not_linked"};
   const [profileRows,settingRows,telegramRows]=await Promise.all([
-    db("profiles?select=id,username,display_name,avatar_url,level,xp_total,is_vip,vip_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000"),
+    db("profiles?select=id,username,display_name,avatar_url,level,xp_total,xp,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000"),
     db("user_settings?select=user_id,leaderboard_visibility&limit=2000").catch(()=>[]),
     db("telegram_accounts?select=user_id&limit=2000").catch(()=>[]),
   ]);
@@ -1652,24 +1652,25 @@ async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string):Pr
   if(Array.isArray(telegramRows))for(const row of telegramRows.filter(isObj))telegramLinked.add(str(row.user_id,64));
   const visible=(Array.isArray(profileRows)?profileRows:[]).filter(isObj)
     .filter(entry=>visibility.get(str(entry.id,64))!==false);
-  const leaderboard=visible.map((entry,index)=>{
-    const id=str(entry.id,64),expiry=str(entry.vip_expires_at);
+  const leaderboard=visible.map(entry=>{
+    const id=str(entry.id,64),expiry=str(entry.vip_expires_at||entry.subscription_expires_at);
     const vipActive=entry.is_vip===true&&(!expiry||Date.parse(expiry)>Date.now());
     const linkedToTelegram=telegramLinked.has(id);
     return {
       id,username:str(entry.username,64),
       display_name:str(entry.display_name||entry.username||"BatMusic User",80),
       avatar_url:str(entry.avatar_url,1000),level:num(entry.level,1),
-      xp_total:num(entry.xp_total),is_vip:vipActive,
+      xp_total:num(entry.xp_total,num(entry.xp)),is_vip:vipActive,
       vip_expires_at:expiry||null,equipped_badge:entry.equipped_badge||null,
       is_telegram_linked:linkedToTelegram,
       platforms:linkedToTelegram?["BatMusic","Telegram"]:["BatMusic"],
-      rank:index+1,
+      rank:0,
     };
   });
+  leaderboard.sort((a,b)=>b.xp_total-a.xp_total||a.id.localeCompare(b.id));
+  leaderboard.forEach((entry,index)=>entry.rank=index+1);
   return {ok:true,leaderboard,total_players:leaderboard.length};
 }
-
 
 async function handleMiniAppRequest(body: Obj): Promise<Response> {
   if(!TOKEN) return response({ok:false,error:"server_not_configured"},503);
