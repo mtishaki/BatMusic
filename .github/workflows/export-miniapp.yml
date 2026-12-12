@@ -1,0 +1,49 @@
+name: Export BatMusic Mini App source
+on:
+  push:
+    branches:
+      - miniapp-export-20261212
+permissions:
+  contents: read
+  actions: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Package Mini App source
+        run: |
+          mkdir -p export/BatMusic-MiniApp
+          cp -R telegram-miniapp export/BatMusic-MiniApp/
+          mkdir -p export/BatMusic-MiniApp/supabase/functions/bat-telegram-bot
+          cp supabase/functions/bat-telegram-bot/index.ts export/BatMusic-MiniApp/supabase/functions/bat-telegram-bot/
+          mkdir -p export/BatMusic-MiniApp/supabase/migrations
+          cp supabase/migrations/*.sql export/BatMusic-MiniApp/supabase/migrations/
+          cat > export/BatMusic-MiniApp/README-GEMINI-FA.md <<'EOF'
+# بسته سورس Mini App پروژه BatMusic
+این بسته شامل فرانت‌اند Telegram Mini App، Edge Function مشترک بات و Mini App، قرارداد API و مهاجرت‌های SQL موجود در مخزن در زمان ساخت بسته است.
+
+## فایل‌های اصلی
+- telegram-miniapp/index.html: ساختار صفحات و اجزای UI
+- telegram-miniapp/styles.css: استایل و طراحی واکنش‌گرا
+- telegram-miniapp/app.js: منطق کلاینت، درخواست‌های API و تعاملات
+- telegram-miniapp/miniapp-api-contract.json: قرارداد درخواست/پاسخ API
+- supabase/functions/bat-telegram-bot/index.ts: بک‌اند بات و Mini App، اعتبارسنجی Telegram initData و عملیات سرور
+- supabase/migrations/: تغییرات SQL مرتبط با XP و اقتصاد/منطق کاربری که در مخزن موجود بوده‌اند
+
+## نکات مهم برای ویرایش با Gemini
+1. ساختار فعلی و قابلیت‌های موجود را حفظ کن؛ قبل از تغییر، همه فایل‌ها را بخوان.
+2. هیچ Secret، Bot Token، Supabase Service Role Key یا کلید خصوصی را وارد فرانت‌اند نکن.
+3. هر عملیات XP، خرید، VIP، هدیه و مالکیت آیتم باید سمت سرور و اتمیک بماند؛ منطق اعتمادپذیر را فقط در JavaScript کلاینت پیاده نکن.
+4. تغییرات دیتابیس را فقط به صورت migration جدید و غیرمخرب پیشنهاد بده؛ migrationهای قدیمی را اجرا یا بازنویسی نکن.
+5. قرارداد API را همزمان با تغییرات بک‌اند و فرانت‌اند به‌روزرسانی کن.
+6. خروجی را به صورت فایل کامل هر فایل تغییرکرده بده، نه تکه‌کد ناقص.
+7. این بسته snapshot کد است؛ برای اعمال تغییرات باید فایل‌ها در مخزن اصلی ادغام و تست شوند.
+EOF
+          cd export
+          zip -qr BatMusic-MiniApp-Source.zip BatMusic-MiniApp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: BatMusic-MiniApp-Source
+          path: export/BatMusic-MiniApp-Source.zip
+          retention-days: 7
