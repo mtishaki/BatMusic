@@ -1677,7 +1677,7 @@ async function serveTelegramStream(ticket:string,rangeHeader:string|null):Promis
     if(!fileId)return response({ok:false,error:"track_file_missing"},404);
     const fileInfo=await tg("getFile",{file_id:fileId});
     if(!isObj(fileInfo)||!str(fileInfo.file_path,1024))return response({ok:false,error:"telegram_file_unavailable"},502);
-    const headers:HeadersInit={};
+    const headers:Record<string,string>={};
     if(rangeHeader&&/^bytes=\d*-\d*(,bytes=\d*-\d*)*$/.test(rangeHeader))headers["Range"]=rangeHeader;
     const upstream=await fetchTimeout("https://api.telegram.org/file/bot"+TOKEN+"/"+str(fileInfo.file_path,1024),{headers},12000);
     if(!upstream.ok&&upstream.status!==206)return response({ok:false,error:"stream_unavailable"},502);
