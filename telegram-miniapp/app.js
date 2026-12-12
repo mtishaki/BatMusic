@@ -61,6 +61,7 @@
     playerTimer: null,
     // AI chat history
     aiHistory: [],
+    hasCachedBootstrap: false,
   };
 
   const MOODS = [
@@ -315,18 +316,87 @@
     return palettes[Math.abs(hash) % palettes.length];
   }
 
-  // API Client
+  // Per-user stale-while-revalidate cache. Cache is presentation data only;
+  // every write/action still requires a fresh server response.
+  const telegramCacheUserId = String(telegramUnsafeUser?.id || "");
+  const bootstrapCacheKey = telegramCacheUserId ? "bat_bootstrap_v2_" + telegramCacheUserId : "";
+  function saveBootstrapCache() {
+    if (!bootstrapCacheKey || !state.isTelegram || !state.isLinked) return;
+    try {
+      const snapshot = {
+        version: 2, saved_at: Date.now(), linked: state.isLinked,
+        profile: state.profile, streakDays: state.streakDays, dailyClaimed: state.dailyClaimed,
+        tracks: state.tracks, shop: state.shop, leaderboard: state.leaderboard,
+        badges: state.badges, dailyQuests: state.dailyQuests, nextGiftAt: state.nextGiftAt,
+        ownedThemes: state.ownedThemes, ownedBadges: state.ownedBadges,
+        referralLink: state.referralLink, lang: state.lang, theme: state.theme
+      };
+      const serialized = JSON.stringify(snapshot);
+      if (serialized.length <= 900000) localStorage.setItem(bootstrapCacheKey, serialized);
+    } catch (_) {}
+  }
+  function restoreBootstrapCache() {
+    if (!bootstrapCacheKey) return false;
+    try {
+      const raw = localStorage.getItem(bootstrapCacheKey);
+      if (!raw) return false;
+      const c = JSON.parse(raw);
+      if (!c || c.version !== 2 || !c.linked || !c.profile || !Array.isArray(c.tracks) || !Array.isArray(c.shop)) return false;
+      state.isLinked = true; state.hasCachedBootstrap = true;
+      state.profile = c.profile; state.streakDays = Number(c.streakDays || 0);
+      state.dailyClaimed = Boolean(c.dailyClaimed); state.tracks = c.tracks;
+      state.shop = c.shop; state.leaderboard = Array.isArray(c.leaderboard) ? c.leaderboard : [];
+      state.badges = Array.isArray(c.badges) ? c.badges : [];
+      state.dailyQuests = c.dailyQuests || {}; state.nextGiftAt = c.nextGiftAt || null;
+      state.ownedThemes = Array.isArray(c.ownedThemes) ? c.ownedThemes : ["violet"];
+      state.ownedBadges = Array.isArray(c.ownedBadges) ? c.ownedBadges : [];
+      state.referralLink = c.referralLink || "";
+      if (c.lang === "fa" || c.lang === "en") state.lang = c.lang;
+      if (THEMES.includes(c.theme)) state.theme = c.theme;
+      state.favorites = new Set(state.tracks.filter(x => x && x.is_favorite).map(x => String(x.id)));
+      loadedSections.add("tracks"); loadedSections.add("shop");
+      return true;
+    } catch (_) { return false; }
+  }
+
+  // API Client: hard deadline for every Edge Function request.
   async function callMiniApi(action, payload = {}) {
-    const res = await fetch(API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ miniapp_action:action, init_data:tg?.initData||"", lang:state.lang, ...payload }),
-    });
-    const raw = await res.text();
-    let data;
-    try { data = JSON.parse(raw); }
-    catch { data = {ok:false,error:"invalid_json",response_excerpt:raw.slice(0,240)}; }
-    return {...data,http_status:res.status,http_ok:res.ok};
+    const timeoutMs = action === "ask_ai" || action === "get_lyrics" ? 15000 : 7000;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(API_URL, {
+        method: "POST",
+        signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ miniapp_action:action, init_data:tg?.initData||"", lang:state.lang, ...payload }),
+      });
+      const raw = await res.text();
+      let data;
+      try { data = JSON.parse(raw); }
+      catch { data = {ok:false,error:"invalid_json",response_excerpt:raw.slice(0,240)}; }
+      return {...data,http_status:res.status,http_ok:res.ok};
+    } catch (error) {
+      if (error?.name === "AbortError") throw new Error("NETWORK_TIMEOUT_" + timeoutMs);
+      throw error;
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
+
+  function showNetworkBanner(error) {
+    const banner = $("statusBanner");
+    banner.classList.remove("hidden");
+    const timeout = String(error || "").includes("TIMEOUT");
+    $("statusBannerTitle").textContent = state.lang === "fa"
+      ? (timeout ? "اینترنت کند است" : "اتصال به BatMusic برقرار نشد")
+      : (timeout ? "Slow network" : "BatMusic is offline");
+    $("statusBannerDesc").textContent = state.lang === "fa"
+      ? (timeout ? "بارگذاری آنلاین بیش از حد طول کشید؛ اطلاعات ذخیره‌شده همچنان قابل مشاهده است." : "اطلاعات ذخیره‌شده نمایش داده می‌شود. اتصال اینترنت را بررسی کن.")
+      : (timeout ? "The request timed out. Cached data remains available." : "Cached data is available. Check your connection.");
+    $("statusBannerAction").textContent = state.lang === "fa" ? "تلاش دوباره" : "Retry";
+    $("statusBannerAction").onclick = () => { $("statusBannerAction").disabled = true; loadDashboard().finally(() => { $("statusBannerAction").disabled = false; }); };
+    banner.classList.add("network-warning");
   }
 
   // Theme & Language Application
@@ -947,7 +1017,8 @@ async function loadDashboard() {
         username:data.telegram_user?.username||"",level:1,xp_total:0,xp_balance:0,is_vip:false,my_rank:data.my_rank||null
       };
       state.streakDays=Number(data.streak_days||0);state.dailyClaimed=Boolean(data.daily_claimed);
-      state.tracks=[];state.shop=[];state.leaderboard=Array.isArray(data.leaderboard)?data.leaderboard:[];
+      if(!state.hasCachedBootstrap){state.tracks=[];state.shop=[];}
+      state.leaderboard=Array.isArray(data.leaderboard)?data.leaderboard:[];
       loadedSections.clear();state.badges=Array.isArray(data.badges)?data.badges:[];
       state.dailyQuests=data.daily_quests||{};state.nextGiftAt=data.next_gift_at||null;
       state.ownedThemes=Array.isArray(data.owned_themes)?data.owned_themes:[];
@@ -956,7 +1027,9 @@ async function loadDashboard() {
       if(data.language==="en"||data.language==="fa")state.lang=data.language;
       state.theme=data.profile?.equipped_theme||"violet";
       renderAllDynamic();applyTheme(state.theme);applyLanguage();renderQuests();
-      if(state.isLinked)loadSection("tracks");
+      state.hasCachedBootstrap = state.isLinked;
+      saveBootstrapCache();
+      if(state.isLinked){void loadSection("tracks");void loadSection("shop");}
       else {
         const u=telegramUnsafeUser;
         $("statusBanner").classList.remove("hidden");
@@ -969,10 +1042,8 @@ async function loadDashboard() {
       }
     }catch(error){
       const code=error instanceof Error?error.message:"NETWORK_ERROR";
-      $("statusBanner").classList.remove("hidden");
-      $("statusBannerTitle").textContent=state.lang==="fa"?"ارتباط با سرور برقرار نشد":"Could not reach BatMusic";
-      $("statusBannerDesc").textContent=(state.lang==="fa"?"خطا: ":"Error: ")+code;
-      showToast(state.lang==="fa"?"خطای شبکه؛ اتصال اینترنت را بررسی کن.":"Network error. Check your connection.");
+      showNetworkBanner(code);
+      if(!state.hasCachedBootstrap)showToast(state.lang==="fa"?"خطای شبکه؛ اتصال اینترنت را بررسی کن.":"Network error. Check your connection.");
     }
   }
 
@@ -1078,6 +1149,7 @@ function openShopModal(item) {
         renderLeaderboard();
       }
       loadedSections.add(action);
+      saveBootstrapCache();
     }).catch(() => {
       showToast(state.lang === "fa" ? "بارگذاری این بخش انجام نشد؛ دوباره وارد آن شو." : "Could not load this section. Reopen it to retry.");
     }).finally(() => sectionLoads.delete(action));
@@ -1349,10 +1421,11 @@ async function claimDailyQuest(){
   }
   $("fpRange").oninput=(e)=>{if(Number.isFinite(realAudio.duration)&&realAudio.duration>0)realAudio.currentTime=realAudio.duration*Number(e.target.value)/100;state.progressPct=Number(e.target.value);updatePlayerProgress();};
 
-  // Boot: paint immediately, hydrate account data in the background.
+  // Boot: restore the last valid per-user snapshot before any network request.
+  restoreBootstrapCache();
   renderAllDynamic();
-  setInterval(renderGiftCountdown,1000);
   applyTheme(state.theme);
   applyLanguage();
-  loadDashboard();
+  setInterval(renderGiftCountdown,1000);
+  void loadDashboard();
 })();
