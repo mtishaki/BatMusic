@@ -1,6 +1,6 @@
 type Obj = Record<string, unknown>;
 type Lang = "fa" | "en" | "es" | "de" | "ar";
-type User = { id: number; username?: string; first_name?: string; language_code?: string };
+type User = { id: number; username?: string; first_name?: string; last_name?: string; language_code?: string };
 type Message = {
   message_id: number;
   chat: { id: number; type: string };
@@ -199,6 +199,75 @@ async function tg(method: string, payload: Obj): Promise<unknown> {
   console.error("[bat-telegram-bot] telegram_error", { method, status: lastStatus });
   throw new Error("telegram_api_error");
 }
+const REQUIRED_CHANNELS = [
+  { id: "@Plylistbluee", url: "https://t.me/Plylistbluee", key: "plylistbluee" },
+  { id: "@metyart", url: "https://t.me/metyart", key: "metyart" },
+] as const;
+
+type MembershipResult = { ok: boolean; unavailable: boolean; first: boolean; second: boolean };
+
+async function checkRequiredMembership(telegramUserId: number): Promise<MembershipResult> {
+  try {
+    const results = await Promise.all(REQUIRED_CHANNELS.map(async (channel) => {
+      const member = await tg("getChatMember", { chat_id: channel.id, user_id: telegramUserId });
+      if (!isObj(member)) return false;
+      const status = str(member.status, 32).toLowerCase();
+      return status === "creator" || status === "administrator" || status === "member" ||
+        (status === "restricted" && member.is_member === true);
+    }));
+    return { ok: results.every(Boolean), unavailable: false, first: results[0], second: results[1] };
+  } catch {
+    return { ok: false, unavailable: true, first: false, second: false };
+  }
+}
+
+async function recordTelegramBotUser(
+  u: User, chatType: string, membership: MembershipResult,
+): Promise<void> {
+  await db("telegram_bot_users?on_conflict=telegram_user_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({
+      telegram_user_id: u.id,
+      telegram_username: u.username || null,
+      first_name: str(u.first_name, 128) || null,
+      last_name: str(u.last_name, 128) || null,
+      language_code: str(u.language_code, 16) || null,
+      last_seen_at: new Date().toISOString(),
+      last_chat_type: chatType,
+      is_member_plylistbluee: membership.first,
+      is_member_metyart: membership.second,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+}
+
+async function sendMembershipPrompt(chat: number, u: User, unavailable = false): Promise<void> {
+  const message = unavailable
+    ? t(u, {
+      fa: "⚠️ در حال حاضر امکان بررسی عضویت وجود ندارد. مدیر ربات باید آن را در هر دو کانال عضوِ مدیر کند. کمی بعد دوباره بررسی کن.",
+      en: "⚠️ Membership verification is temporarily unavailable. The bot must be an administrator in both channels. Please try again later.",
+    })
+    : t(u, {
+      fa: "🦇 <b>برای استفاده از BatMusic Bot ابتدا عضو هر دو کانال شو:</b>\n\n۱) کانال Playlist Blue\n۲) کانال Metyart\n\nبعد از عضویت، روی «بررسی عضویت» بزن.",
+      en: "🦇 <b>Join both channels before using BatMusic Bot:</b>\n\n1) Playlist Blue\n2) Metyart\n\nAfter joining, tap “Check membership”.",
+    });
+  await say(chat, message, [
+    [{ text: "📢 عضویت در Playlist Blue", url: "https://t.me/Plylistbluee" }],
+    [{ text: "📢 عضویت در Metyart", url: "https://t.me/metyart" }],
+    [{ text: "🔄 بررسی عضویت", callback_data: "membership:check" }],
+  ]);
+}
+
+async function ensureAutomaticTelegramAccount(chat: number, chatType: string, u: User, incomingText = ""): Promise<void> {
+  if (chatType !== "private" || chat !== u.id) return;
+  const command = incomingText.trim().match(/^\/([a-z_]+)(?:@\w+)?/i)?.[1]?.toLowerCase() || "";
+  // Preserve the existing account-linking and explicit registration flows.
+  if (command === "link" || command === "register") return;
+  if (await linked(u.id)) return;
+  await registerTelegramAccount(chat, chatType, u);
+}
+
 function buildMainReplyKeyboard(): Obj {
   return {
     keyboard: [
@@ -1257,8 +1326,15 @@ async function updateHandler(update: Update): Promise<void> {
       const chat = c.message?.chat.id;
       await answer(c.id);
       if (!chat) return;
-      const data = str(c.data, 100);
       const callbackChat = c.message?.chat;
+      const membership = await checkRequiredMembership(c.from.id);
+      await recordTelegramBotUser(c.from, callbackChat?.type || "private", membership);
+      if (!membership.ok) {
+        await sendMembershipPrompt(chat, c.from, membership.unavailable);
+        return;
+      }
+      await ensureAutomaticTelegramAccount(chat, callbackChat?.type || "private", c.from);
+      const data = str(c.data, 100);
       if (data === "keyboard:show") {
         if (callbackChat?.type === "private" && callbackChat.id === c.from.id) {
           await sayWithMainReplyKeyboard(chat, "⌨️ کیبورد دائمی پایین صفحه دوباره فعال شد.");
@@ -1324,12 +1400,19 @@ async function updateHandler(update: Update): Promise<void> {
     }
     const m = update.message;
     if (!m?.from) return;
+    const membership = await checkRequiredMembership(m.from.id);
+    await recordTelegramBotUser(m.from, m.chat.type, membership);
+    if (!membership.ok) {
+      await sendMembershipPrompt(m.chat.id, m.from, membership.unavailable);
+      return;
+    }
+    const incomingText = m.text || m.caption || "";
+    await ensureAutomaticTelegramAccount(m.chat.id, m.chat.type, m.from, incomingText);
     if (m.audio || m.voice || m.document) {
       await saveAudio(m.chat.id, m.from, m);
       return;
     }
-    const text = m.text || m.caption;
-    if (text) await textCommand(m.chat.id, m.chat.type, m.from, text);
+    if (incomingText) await textCommand(m.chat.id, m.chat.type, m.from, incomingText);
   } catch (error) {
     const code = error instanceof Error ? error.message : "unknown";
     console.error("[bat-telegram-bot] update_failed", { updateId: update.update_id, code: code.slice(0, 80) });
