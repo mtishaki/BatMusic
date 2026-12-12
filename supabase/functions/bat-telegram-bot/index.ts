@@ -1682,6 +1682,48 @@ async function handleMiniAppRequest(body: Obj): Promise<Response> {
   const action=str(body.miniapp_action,40).toLowerCase();
   try{
     switch(action){
+      case "link_account": {
+        const code = str(body.code, 6);
+        if (!/^[0-9]{6}$/.test(code)) {
+          return response({ ok: false, reason: "invalid_code_format" }, 400);
+        }
+        const linkResult = await rpc("telegram_consume_link_code", {
+          p_code: code,
+          p_telegram_user_id: telegramUser.id,
+          p_telegram_username: telegramUser.username || null,
+        });
+        if (!isObj(linkResult) || linkResult.ok !== true) {
+          return response({
+            ok: false,
+            reason: isObj(linkResult) ? str(linkResult.reason, 80) || "invalid_or_expired_code" : "invalid_or_expired_code",
+          });
+        }
+        try {
+          const userId = await linked(telegramUser.id);
+          if (userId) {
+            await awardXP(userId, "bot", "onboarding", 50, "onboarding", 0, { method: "link" });
+            await rpc("complete_telegram_referral", { p_telegram_user_id: telegramUser.id, p_invitee_profile_id: userId });
+          }
+        } catch {
+          console.error("[bat-telegram-bot] miniapp_link_rewards_failed", { telegramUserId: telegramUser.id });
+        }
+        return response({ ok: true, linked: true });
+      }
+      case "quick_register": {
+        if (await linked(telegramUser.id)) {
+          return response({ ok: false, reason: "already_linked" });
+        }
+        await registerTelegramAccount(telegramUser.id, "private", telegramUser);
+        const createdUserId = await linked(telegramUser.id);
+        if (!createdUserId) {
+          return response({ ok: false, reason: "registration_incomplete" }, 503);
+        }
+        return response({ ok: true, registered: true });
+      }
+      case "unlink_account": {
+        await db("telegram_accounts?telegram_user_id=eq." + telegramUser.id, { method: "DELETE" });
+        return response({ ok: true, unlinked: true });
+      }
       case "bootstrap": case "profile": return response(await miniAppBootstrap(telegramUser));
       case "claim_gift": case "claim_daily_gift": return response(await miniAppClaimGift(telegramUser.id));
       case "claim_quest": return response(await miniAppClaimQuest(telegramUser.id));
