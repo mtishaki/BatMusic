@@ -1060,7 +1060,8 @@ async function identifyAudioWithAcrCloud(message: Message): Promise<string> {
     const form = new FormData();
     const mime = info.mime || (info.fileName.toLowerCase().endsWith(".mp4") ? "video/mp4" : "application/octet-stream");
     const filename = info.fileName || (message.video || message.video_note || message.animation ? "telegram-video.mp4" : "telegram-audio.bin");
-    form.append("sample", new Blob([bytes], { type: mime }), filename);
+    const sampleBuffer = bytes.slice().buffer as ArrayBuffer;
+    form.append("sample", new Blob([sampleBuffer], { type: mime }), filename);
     form.append("access_key", accessKey);
     form.append("sample_bytes", String(bytes.length));
     form.append("timestamp", timestamp);
