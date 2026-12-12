@@ -8,7 +8,9 @@
   "use strict";
 
   const API_URL = "https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-telegram-bot";
-  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  const tg = window.Telegram?.WebApp || null;
+  const hasTelegramInitData = Boolean(typeof tg?.initData === "string" && tg.initData.trim().length > 0);
+  const telegramUnsafeUser = tg?.initDataUnsafe?.user || null;
 
   if (tg) {
     try {
@@ -29,7 +31,8 @@
   const state = {
     lang: savedLang || ((tg?.initDataUnsafe?.user?.language_code || "fa").startsWith("en") ? "en" : "fa"),
     theme: THEMES.includes(savedTheme) ? savedTheme : "violet",
-    isTelegram: Boolean(tg && tg.initData && tg.initData.length > 0),
+    isTelegram: Boolean(tg),
+    hasTelegramInitData,
     isLinked: false,
     profile: null,
     streakDays: 0,
@@ -317,19 +320,13 @@
     const res = await fetch(API_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        miniapp_action: action,
-        init_data: tg ? tg.initData : "",
-        lang: state.lang,
-        ...payload,
-      }),
+      body: JSON.stringify({ miniapp_action:action, init_data:tg?.initData||"", lang:state.lang, ...payload }),
     });
-    const text = await res.text();
-    try {
-      return JSON.parse(text);
-    } catch {
-      return { ok: false, error: "invalid_json", raw: text };
-    }
+    const raw = await res.text();
+    let data;
+    try { data = JSON.parse(raw); }
+    catch { data = {ok:false,error:"invalid_json",response_excerpt:raw.slice(0,240)}; }
+    return {...data,http_status:res.status,http_ok:res.ok};
   }
 
   // Theme & Language Application
@@ -911,30 +908,72 @@ function createTrackRow(track, idx) {
 
 async function loadDashboard() {
     if(!state.isTelegram){
-      state.isLinked=false;state.profile={display_name:"BatMusic Preview",username:"preview",level:1,xp_total:0,xp_balance:0,is_vip:false};
-      state.streakDays=0;state.dailyClaimed=false;state.nextGiftAt=null;state.tracks=[];state.shop=[];state.leaderboard=[];state.badges=[];state.ownedThemes=["violet"];state.dailyQuests={};
-      renderAllDynamic();return;
+      state.isLinked=false;state.profile=null;state.streakDays=0;state.dailyClaimed=false;
+      state.nextGiftAt=null;state.tracks=[];state.shop=[];state.leaderboard=[];state.badges=[];
+      state.ownedThemes=[];state.dailyQuests={};renderAllDynamic();return;
+    }
+    if(!hasTelegramInitData){
+      state.isLinked=false;
+      const u=telegramUnsafeUser;
+      state.profile={display_name:[u?.first_name,u?.last_name].filter(Boolean).join(" ")||"Telegram User",username:u?.username||"",level:1,xp_total:0,xp_balance:0,is_vip:false};
+      state.leaderboard=[];state.tracks=[];state.shop=[];state.badges=[];renderAllDynamic();
+      $("statusBanner").classList.remove("hidden");
+      $("statusBannerTitle").textContent=state.lang==="fa"?"داده امن تلگرام دریافت نشد":"Telegram session data is missing";
+      $("statusBannerDesc").textContent=state.lang==="fa"
+        ? (u?"تلگرام کاربر را معرفی کرده اما initData خالی است. Mini App را از دکمه داخل ربات دوباره باز کن. خطا: INIT_DATA_EMPTY":"این صفحه خارج از محیط معتبر تلگرام باز شده است. آن را از دکمه Mini App در ربات باز کن. خطا: TELEGRAM_WEBAPP_MISSING")
+        : (u?"Telegram exposed initDataUnsafe.user but initData is empty. Reopen using the bot button. Error: INIT_DATA_EMPTY":"Open this page using the bot's Mini App button. Error: TELEGRAM_WEBAPP_MISSING");
+      $("statusBannerAction").textContent=state.lang==="fa"?"باز کردن ربات":"Open bot";
+      $("statusBannerAction").onclick=()=>{if(tg?.openTelegramLink)tg.openTelegramLink("https://t.me/BatMusic_bot");else window.open("https://t.me/BatMusic_bot","_blank","noopener");};
+      return;
     }
     try{
       const data=await callMiniApi("bootstrap");
       if(!data.ok){
-        state.isLinked=false;const u=tg?.initDataUnsafe?.user;
-        state.profile={display_name:[u?.first_name,u?.last_name].filter(Boolean).join(" ")||"BatMusic User",username:u?.username||"batmusic",level:1,xp_total:0,xp_balance:0,is_vip:false};
-        state.tracks=[];state.shop=[];state.leaderboard=[];state.badges=[];state.ownedThemes=["violet"];renderAllDynamic();return;
+        state.isLinked=false;const u=telegramUnsafeUser;
+        state.profile={display_name:[u?.first_name,u?.last_name].filter(Boolean).join(" ")||"Telegram User",username:u?.username||"",level:1,xp_total:0,xp_balance:0,is_vip:false};
+        state.leaderboard=Array.isArray(data.leaderboard)?data.leaderboard:[];
+        state.tracks=[];state.shop=[];state.badges=[];state.ownedThemes=[];renderAllDynamic();
+        const code=data.error||data.reason||("HTTP_"+(data.http_status||0));
+        $("statusBanner").classList.remove("hidden");
+        $("statusBannerTitle").textContent=state.lang==="fa"?"خطای ارتباط با BatMusic":"BatMusic connection error";
+        $("statusBannerDesc").textContent=(state.lang==="fa"?"کد خطا: ":"Error code: ")+code+" · HTTP "+(data.http_status||"—");
+        $("statusBannerAction").textContent=state.lang==="fa"?"راهنمای اتصال":"Link instructions";
+        $("statusBannerAction").onclick=()=>openModal("settingsModal");
+        return;
       }
-      state.isLinked=true;state.profile=data.profile||{};state.streakDays=Number(data.streak_days||0);state.dailyClaimed=Boolean(data.daily_claimed);
-      state.tracks=[]; state.shop=[]; state.leaderboard=[];
-      loadedSections.clear();
-      state.badges=Array.isArray(data.badges)?data.badges:[];
-      state.dailyQuests=data.daily_quests||{};state.nextGiftAt=data.next_gift_at||null;state.ownedThemes=Array.isArray(data.owned_themes)?data.owned_themes:["violet"];
+      state.isLinked=Boolean(data.linked);
+      state.profile=data.profile||{
+        display_name:[data.telegram_user?.first_name,data.telegram_user?.last_name].filter(Boolean).join(" ")||"Telegram User",
+        username:data.telegram_user?.username||"",level:1,xp_total:0,xp_balance:0,is_vip:false,my_rank:data.my_rank||null
+      };
+      state.streakDays=Number(data.streak_days||0);state.dailyClaimed=Boolean(data.daily_claimed);
+      state.tracks=[];state.shop=[];state.leaderboard=Array.isArray(data.leaderboard)?data.leaderboard:[];
+      loadedSections.clear();state.badges=Array.isArray(data.badges)?data.badges:[];
+      state.dailyQuests=data.daily_quests||{};state.nextGiftAt=data.next_gift_at||null;
+      state.ownedThemes=Array.isArray(data.owned_themes)?data.owned_themes:[];
       state.ownedBadges=Array.isArray(data.owned_badges)?data.owned_badges:[];
       state.referralLink=data.profile?.referral_link||"";
-      state.lang=data.language==="en"?"en":"fa";
+      if(data.language==="en"||data.language==="fa")state.lang=data.language;
       state.theme=data.profile?.equipped_theme||"violet";
       renderAllDynamic();applyTheme(state.theme);applyLanguage();renderQuests();
-      // Populate the home music preview without delaying the first screen.
-      loadSection("tracks");
-    }catch{showToast(state.lang==="fa"?"خطا در ارتباط با سرور BatMusic":"Could not reach BatMusic server");}
+      if(state.isLinked)loadSection("tracks");
+      else {
+        const u=telegramUnsafeUser;
+        $("statusBanner").classList.remove("hidden");
+        $("statusBannerTitle").textContent=state.lang==="fa"?"حساب BatMusic هنوز متصل نیست":"BatMusic account is not linked";
+        $("statusBannerDesc").textContent=state.lang==="fa"
+          ? "سلام "+(u?.first_name||"")+"! برای همگام‌سازی XP و پروفایل، /register را اجرا کن یا کد اپلیکیشن را با /link متصل کن. لیدربورد همچنان قابل مشاهده است."
+          : "Hi "+(u?.first_name||"")+"! Use /register or link your app account with /link. The leaderboard is available meanwhile.";
+        $("statusBannerAction").textContent=state.lang==="fa"?"باز کردن ربات":"Open bot";
+        $("statusBannerAction").onclick=()=>{if(tg?.openTelegramLink)tg.openTelegramLink("https://t.me/BatMusic_bot");else window.open("https://t.me/BatMusic_bot","_blank","noopener");};
+      }
+    }catch(error){
+      const code=error instanceof Error?error.message:"NETWORK_ERROR";
+      $("statusBanner").classList.remove("hidden");
+      $("statusBannerTitle").textContent=state.lang==="fa"?"ارتباط با سرور برقرار نشد":"Could not reach BatMusic";
+      $("statusBannerDesc").textContent=(state.lang==="fa"?"خطا: ":"Error: ")+code;
+      showToast(state.lang==="fa"?"خطای شبکه؛ اتصال اینترنت را بررسی کن.":"Network error. Check your connection.");
+    }
   }
 
 async function claimDailyGift() {
@@ -1020,7 +1059,7 @@ function openShopModal(item) {
   const loadedSections = new Set();
   const sectionLoads = new Map();
   async function loadSection(tabName) {
-    if (!state.isTelegram || !state.isLinked) return;
+    if (!state.isTelegram || (!state.isLinked && tabName !== "rank")) return;
     const action = ({tracks:"tracks",shop:"shop",rank:"leaderboard"})[tabName];
     if (!action || loadedSections.has(action) || sectionLoads.has(action)) return;
     const task = callMiniApi(action).then(data => {
