@@ -202,7 +202,7 @@ async function tg(method: string, payload: Obj): Promise<unknown> {
 function buildMainReplyKeyboard(): Obj {
   return {
     keyboard: [
-      [{ text: "🎧 باز کردن BatMusic", web_app: { url: "https://mtishaki.github.io/BatMusic/telegram-miniapp/" } }],
+      ["🎧 باز کردن BatMusic"],
       ["🎁 هدیه روزانه", "🏆 برترین‌ها"],
       ["🎵 آهنگ‌های من", "📊 امتیاز و استریک"],
       ["🤖 هوش مصنوعی BatAI", "📜 متن آهنگ"],
@@ -224,11 +224,27 @@ async function say(chat: number, text: string, keyboard?: unknown[][]): Promise<
   if (keyboard) p.reply_markup = { inline_keyboard: keyboard };
   await tg("sendMessage", p);
 }
+async function configureMiniAppMenuButton(chat: number): Promise<void> {
+  try {
+    await tg("setChatMenuButton", {
+      chat_id: chat,
+      menu_button: { type: "web_app", text: "BatMusic", web_app: { url: "https://mtishaki.github.io/BatMusic/telegram-miniapp/" } },
+    });
+  } catch {
+    // The inline launch button remains available if the optional shortcut fails.
+  }
+}
 async function sayWithMainReplyKeyboard(chat: number, text: string): Promise<void> {
   await tg("sendMessage", {
     chat_id: chat, text: text.slice(0, 3900), parse_mode: "HTML",
     disable_web_page_preview: true, reply_markup: buildMainReplyKeyboard(),
   });
+}
+async function showMiniAppLaunch(chat: number): Promise<void> {
+  await say(chat, "🎧 <b>برای اجرای BatMusic روی دکمه زیر بزن:</b>", [
+    [{ text: "🚀 اجرای BatMusic", web_app: { url: "https://mtishaki.github.io/BatMusic/telegram-miniapp/" } }],
+    [{ text: "⌨️ نمایش دوباره کیبورد پایین", callback_data: "keyboard:show" }],
+  ]);
 }
 async function showInlineMenu(chat: number, u: User): Promise<void> {
   // Switching to inline mode explicitly removes the persistent reply keyboard.
@@ -362,7 +378,10 @@ async function start(chat: number, u?: User, showLangPicker = true): Promise<voi
       de: "🦇 <b>Willkommen bei BatMusic Bot!</b>\n\nKonto verknüpfen: <code>/link code</code>\nSprache: <code>/lang</code>\nHilfe: <code>/help</code>\n\nSende oder leite Audio weiter, um es in deiner Cloud-Bibliothek zu speichern.",
       ar: "🦇 <b>مرحباً بك في BatMusic Bot!</b>\n\nربط الحساب: <code>/link رمز</code>\nاللغة: <code>/lang</code>\nالمساعدة: <code>/help</code>\n\nأرسل أو أعد توجيه ملف صوتي لحفظه في مكتبتك السحابية.",
     });
-  if (u && chat === u.id) await sayWithMainReplyKeyboard(chat, welcomeText);
+  if (u && chat === u.id) {
+    await configureMiniAppMenuButton(chat);
+    await sayWithMainReplyKeyboard(chat, welcomeText);
+  }
   else await say(chat, welcomeText);
 }
 async function setLangCommand(chat: number, u: User, arg: string): Promise<void> {
@@ -1126,6 +1145,7 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
       case "📜 متن آهنگ": await lyrics(chat, u, ""); return;
       case "👤 حساب و رمز ورود": await showCredentials(chat, chatType, u); return;
       case "❓ راهنما": await help(chat, u); return;
+      case "🎧 باز کردن BatMusic": await showMiniAppLaunch(chat); return;
       case "📋 منوها و مینی‌اپ": await showInlineMenu(chat, u); return;
     }
   }
