@@ -1290,6 +1290,66 @@ async function claimDailyQuest(){
     }catch{showToast("Could not load XP history.");}finally{btn.disabled=false;}
   }
   
+  // Real authenticated audio playback; all Telegram credentials remain server-side.
+  const realAudio = new Audio();
+  realAudio.preload = "metadata";
+  realAudio.referrerPolicy = "no-referrer";
+  state.listenSessionId = null; state.listenActiveSeconds = 0; state.listenLastHeartbeat = 0; state.audioObjectUrl = null;
+  let heartbeatBusy = false;
+  function audioActuallyPlaying(){return !realAudio.paused&&!realAudio.ended&&realAudio.readyState>=2;}
+  async function sendListeningHeartbeat(force){
+    const tr=state.tracks[state.currentTrackIndex];
+    if(!tr||!state.isTelegram||!state.isLinked||!state.listenSessionId||heartbeatBusy)return;
+    const elapsed=Math.floor(state.listenActiveSeconds);
+    if(elapsed<=state.listenLastHeartbeat||(!force&&elapsed-state.listenLastHeartbeat<15))return;
+    heartbeatBusy=true;
+    try{const r=await callMiniApi("listening_heartbeat",{track_id:tr.id,session_id:state.listenSessionId,elapsed_sec:elapsed});
+      state.listenLastHeartbeat=elapsed;const xp=Number(r.xp_awarded||r.xp||0);
+      if(r.ok&&xp>0){showToast("+"+xp+" XP · "+(state.lang==="fa"?"پاداش شنیدن":"Listening XP"));haptic("success");await loadDashboard();}
+    }catch(_){}finally{heartbeatBusy=false;}
+  }
+  realAudio.addEventListener("timeupdate",()=>{
+    if(Number.isFinite(realAudio.duration)&&realAudio.duration>0){state.progressPct=realAudio.currentTime/realAudio.duration*100;updatePlayerProgress();}
+  });
+  realAudio.addEventListener("play",()=>{state.isPlaying=true;updatePlayerUI();renderTracks();});
+  realAudio.addEventListener("pause",()=>{state.isPlaying=false;updatePlayerUI();renderTracks();void sendListeningHeartbeat(true);});
+  realAudio.addEventListener("ended",()=>{state.isPlaying=false;void sendListeningHeartbeat(true);void nextTrack();});
+  realAudio.addEventListener("error",()=>{state.isPlaying=false;updatePlayerUI();showToast(state.lang==="fa"?"پخش فایل ممکن نشد.":"Audio playback failed.");});
+  document.addEventListener("visibilitychange",()=>{if(document.hidden&&!realAudio.paused)realAudio.pause();});
+  setInterval(()=>{if(audioActuallyPlaying()){state.listenActiveSeconds++;if(state.listenActiveSeconds-state.listenLastHeartbeat>=15)void sendListeningHeartbeat(false);}},1000);
+  async function selectAndPlayTrack(idx){
+    if(idx<0||idx>=state.tracks.length)return;
+    if(state.currentTrackIndex===idx&&realAudio.src){await togglePlayPause();return;}
+    state.currentTrackIndex=idx;state.progressPct=0;state.isPlaying=false;
+    state.listenSessionId=crypto.randomUUID();state.listenActiveSeconds=0;state.listenLastHeartbeat=0;
+    realAudio.pause();realAudio.removeAttribute("src");realAudio.load();
+    if(state.audioObjectUrl){URL.revokeObjectURL(state.audioObjectUrl);state.audioObjectUrl=null;}
+    updatePlayerUI();renderTracks();
+    try{
+      if(!state.isTelegram||!state.hasTelegramInitData)throw new Error("OPEN_FROM_TELEGRAM");
+      const res=await fetch(API_URL,{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":tg.initData},body:JSON.stringify({miniapp_action:"stream_track",track_id:state.tracks[idx].id})});
+      if(!res.ok){let msg="STREAM_FAILED";try{const e=await res.json();msg=e.error||msg;}catch(_){}throw new Error(msg);}
+      const blob=await res.blob();if(!blob.size||!blob.type.startsWith("audio/"))throw new Error("INVALID_AUDIO_STREAM");
+      state.audioObjectUrl=URL.createObjectURL(blob);realAudio.src=state.audioObjectUrl;await realAudio.play();
+      state.isPlaying=true;updatePlayerUI();renderTracks();
+    }catch(e){state.isPlaying=false;updatePlayerUI();renderTracks();const msg=e instanceof Error?e.message:"PLAYBACK_FAILED";showToast(msg==="OPEN_FROM_TELEGRAM"?(state.lang==="fa"?"مینی‌اپ را از تلگرام باز کن.":"Open inside Telegram."):(state.lang==="fa"?"خطای پخش: "+msg:"Playback error: "+msg));}
+  }
+  async function togglePlayPause(){
+    if(state.currentTrackIndex<0&&state.tracks.length){await selectAndPlayTrack(0);return;}
+    if(realAudio.paused){if(!realAudio.src){await selectAndPlayTrack(state.currentTrackIndex);return;}try{await realAudio.play();}catch(_){showToast(state.lang==="fa"?"برای ادامه دوباره لمس کن.":"Tap to resume.");}}else realAudio.pause();
+  }
+  function startPlayerLoop(){}
+  async function nextTrack(){if(!state.tracks.length)return;await selectAndPlayTrack((state.currentTrackIndex+1)%state.tracks.length);}
+  async function prevTrack(){if(!state.tracks.length)return;await selectAndPlayTrack((state.currentTrackIndex-1+state.tracks.length)%state.tracks.length);}
+  function updatePlayerProgress(){
+    const tr=state.tracks[state.currentTrackIndex];if(!tr)return;
+    const total=Number.isFinite(realAudio.duration)&&realAudio.duration>0?realAudio.duration:Number(tr.duration||0);
+    const current=Number.isFinite(realAudio.currentTime)?realAudio.currentTime:0;
+    $("miniProgressFill").style.width=state.progressPct+"%";$("fpRange").value=String(Math.floor(state.progressPct));
+    $("fpCurrentTime").textContent=formatDuration(current);$("fpTotalTime").textContent=formatDuration(total);
+  }
+  $("fpRange").oninput=(e)=>{if(Number.isFinite(realAudio.duration)&&realAudio.duration>0)realAudio.currentTime=realAudio.duration*Number(e.target.value)/100;state.progressPct=Number(e.target.value);updatePlayerProgress();};
+
   // Boot: paint immediately, hydrate account data in the background.
   renderAllDynamic();
   setInterval(renderGiftCountdown,1000);
