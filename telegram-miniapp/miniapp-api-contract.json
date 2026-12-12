@@ -127,6 +127,20 @@
         "init_data": "<tg.initData>",
         "artist": "string",
         "title": "string"
+      },
+      "response": {
+        "ok": true,
+        "lyrics": "Source-selection message; no lyric text is returned",
+        "sources": [
+          {
+            "id": "provider-id",
+            "name": "Provider name",
+            "region": "iran|global",
+            "url": "https://www.google.com/search?q=..."
+          }
+        ],
+        "tracks": [],
+        "lyricsTextIncluded": false
       }
     },
     "update_settings": {
