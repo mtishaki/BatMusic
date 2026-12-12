@@ -130,13 +130,15 @@
       </section>
       <section class="card">
         <div id="shopFilters" class="chip-row"><button id="shopCatAll" class="filter-chip active" data-cat="all" type="button">همه</button><button id="shopCatTheme" class="filter-chip" data-cat="theme" type="button">تم</button><button id="shopCatBadge" class="filter-chip" data-cat="badge" type="button">نشان</button><button id="shopCatVip" class="filter-chip" data-cat="vip" type="button">VIP</button></div>
+        <div class="shop-tools"><input id="shopSearchInput" class="field-input shop-search-input" type="search" placeholder="جستجوی آیتم..." autocomplete="off"><select id="shopSortSelect" class="field-input shop-sort-select" aria-label="مرتب‌سازی فروشگاه"><option value="featured">ویژه‌ها</option><option value="price_asc">ارزان‌ترین</option><option value="price_desc">گران‌ترین</option><option value="name">نام آیتم</option></select></div>
+        <div id="shopResultsCount" class="muted-text shop-results-count"></div>
         <div id="shopGrid" class="shop-grid"></div>
       </section>
       <section class="card vip-card"><div class="vip-card-head"><span class="vip-icon">👑</span><div><div id="vipPerksTitle" class="section-title">امکانات VIP</div><div id="vipPerksSub" class="muted-text">هماهنگ در BatMusic</div></div></div><ul id="vipPerksList" class="perks-list"></ul></section>
     </section>
 
     <section id="view-rank" class="view">
-      <section class="card"><div id="rankTitle" class="section-title">🏆 برترین‌های BatMusic</div><div id="podiumWrap" class="podium-wrap"></div><div id="rankList" class="rank-list"></div><div id="yourRankBar" class="your-rank-bar hidden"></div></section>
+      <section class="card"><div id="rankTitle" class="section-title">🏆 برترین‌های BatMusic</div><div class="rank-toolbar"><div id="rankSummary" class="muted-text">در حال بارگذاری رتبه‌بندی...</div><button id="refreshLeaderboardBtn" class="btn-chip" type="button">↻ بروزرسانی</button></div><div id="podiumWrap" class="podium-wrap"></div><div id="rankList" class="rank-list"></div><div id="yourRankBar" class="your-rank-bar hidden"></div></section>
     </section>
 
     <nav class="bottom-nav" aria-label="Main navigation">
@@ -169,6 +171,7 @@
     <div class="sheet-card"><div class="sheet-top-bar"><strong id="settingsTitle">حساب و تنظیمات</strong><button id="closeSettingsModal" class="icon-close" type="button">✕</button></div>
       <div class="settings-section"><div id="accStatusTitle" class="settings-lbl">وضعیت اتصال</div><div id="accStatusCard" class="acc-box"></div></div>
       <div class="settings-section"><div class="settings-lbl">ایمیل ورود</div><div id="accountEmail" class="muted-text">—</div></div>
+      <div class="settings-section visibility-setting"><div><div class="settings-lbl">نمایش در لیدربورد عمومی</div><div class="muted-text">با خاموش‌کردن این گزینه، نام و امتیازت از رتبه‌بندی عمومی پنهان می‌شود.</div></div><label class="visibility-switch"><input id="leaderboardVisibilityToggle" type="checkbox" checked><span>نمایش</span></label></div>
       <div class="settings-section"><div class="settings-lbl">انقضای VIP</div><div id="accountVipExpiry" class="muted-text">—</div></div>
       <div class="settings-section"><div class="settings-lbl">XP کل / قابل خرج</div><div class="row"><span id="accountXpTotal">0</span><span id="accountXpBalance">0</span></div></div>
       <div class="settings-section"><div class="settings-lbl">لینک دعوت</div><input id="referralLinkInput" class="field-input" type="text" readonly><div class="row"><button id="copyReferralBtn" class="btn-chip" type="button">کپی</button><button id="shareReferralBtn" class="btn-chip-accent" type="button">اشتراک</button></div></div>
