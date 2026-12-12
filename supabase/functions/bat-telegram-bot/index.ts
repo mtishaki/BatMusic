@@ -1090,14 +1090,12 @@ function isLyricsRequest(text: string): boolean {
   return value.startsWith("متن آهنگ") || value.startsWith("متن اهنگ") || value.startsWith("lyrics") || value.startsWith("/lyrics");
 }
 function getAudioLyricsQuery(message: Message): string {
-  const audio = message.audio;
-  const document = message.document;
-  let title = str(audio?.title || audio?.file_name || document?.file_name, 180);
-  title = title.replace(/\.(mp3|m4a|aac|ogg|opus|flac|wav|wma)$/i, "").trim();
-  const artist = str(audio?.performer, 120);
-  if (!title || /^(audio|unknown|voice message|audio document)$/i.test(title)) {
-    const caption = str(message.caption, 250);
-    return caption;
+  const info = audioFileInfo(message);
+  const title = str(message.audio?.title || info?.fileName, 180)
+    .replace(/\.(mp3|m4a|aac|ogg|opus|flac|wav|wma|mp4|m4v|mov|webm|mkv)$/i, "").trim();
+  const artist = str(message.audio?.performer, 120);
+  if (!title || /^(audio|unknown|voice message|audio document|video|video note)$/i.test(title)) {
+    return str(message.caption, 250);
   }
   return artist ? title + " - " + artist : title;
 }
@@ -1533,7 +1531,7 @@ async function updateHandler(update: Update): Promise<void> {
       return;
     }
     const repliedAudio = isReplyToAudio(m);
-    if (incomingText && repliedAudio && isLyricsRequest(incomingText)) {
+    if (repliedAudio) {
       await tg("sendChatAction", { chat_id: m.chat.id, action: "typing" }).catch(() => undefined);
       // Prefer audio fingerprint recognition; fall back to Telegram title/performer/filename metadata.
       const identifiedQuery = await identifyAudioWithAcrCloud(repliedAudio);
