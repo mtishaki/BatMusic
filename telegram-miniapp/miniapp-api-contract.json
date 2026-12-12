@@ -1,6 +1,7 @@
 {
   "endpoint": "https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-telegram-bot",
   "method": "POST",
+  "stream_endpoint": "https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-telegram-bot?stream_ticket=<signed_token>",
   "security": "Verify Telegram WebApp init_data using HMAC-SHA256 with TELEGRAM_BOT_TOKEN on server. Never expose secrets in frontend.",
   "actions": {
     "bootstrap": {
@@ -8,66 +9,107 @@
         "miniapp_action": "bootstrap",
         "init_data": "<tg.initData>",
         "lang": "fa|en"
-      },
-      "response": {
-        "ok": true,
-        "profile": {
-          "display_name": "string",
-          "username": "string",
-          "level": 1,
-          "xp_total": 100,
-          "is_vip": false
-        },
-        "streak_days": 3,
-        "daily_claimed": false,
-        "tracks": [
-          {
-            "id": "string",
-            "title": "string",
-            "artist": "string",
-            "duration": 210
-          }
-        ],
-        "shop": [
-          {
-            "id": "string",
-            "title_fa": "string",
-            "title_en": "string",
-            "desc_fa": "string",
-            "desc_en": "string",
-            "xp_price": 300,
-            "category": "theme|badge|vip",
-            "icon": "🎨"
-          }
-        ],
-        "leaderboard": [
-          {
-            "display_name": "string",
-            "username": "string",
-            "xp_total": 500,
-            "is_vip": false
-          }
-        ]
+      }
+    },
+    "link_account": {
+      "request": {
+        "miniapp_action": "link_account",
+        "init_data": "<tg.initData>",
+        "code": "123456"
+      }
+    },
+    "quick_register": {
+      "request": {
+        "miniapp_action": "quick_register",
+        "init_data": "<tg.initData>"
+      }
+    },
+    "unlink_account": {
+      "request": {
+        "miniapp_action": "unlink_account",
+        "init_data": "<tg.initData>"
+      }
+    },
+    "leaderboard": {
+      "request": {
+        "miniapp_action": "leaderboard",
+        "init_data": "<tg.initData>"
+      }
+    },
+    "shop": {
+      "request": {
+        "miniapp_action": "shop",
+        "init_data": "<tg.initData>"
+      }
+    },
+    "buy_shop_item": {
+      "request": {
+        "miniapp_action": "buy_shop_item",
+        "init_data": "<tg.initData>",
+        "item_id": "<id>"
+      }
+    },
+    "sell_shop_item": {
+      "request": {
+        "miniapp_action": "sell_shop_item",
+        "init_data": "<tg.initData>",
+        "item_id": "<id>"
+      }
+    },
+    "equip_item": {
+      "request": {
+        "miniapp_action": "equip_item",
+        "init_data": "<tg.initData>",
+        "item_type": "theme|badge",
+        "item_value": "<id>"
       }
     },
     "claim_gift": {
       "request": {
         "miniapp_action": "claim_gift",
         "init_data": "<tg.initData>"
-      },
-      "response": {
-        "ok": true,
-        "xp_awarded": 25
+      }
+    },
+    "claim_quest": {
+      "request": {
+        "miniapp_action": "claim_quest",
+        "init_data": "<tg.initData>"
+      }
+    },
+    "tracks": {
+      "request": {
+        "miniapp_action": "tracks",
+        "init_data": "<tg.initData>"
       }
     },
     "play_track": {
       "request": {
         "miniapp_action": "play_track",
         "init_data": "<tg.initData>",
-        "track_id": "<id>"
-      },
-      "response": {
-        "ok": true
+        "track_id": "<uuid>"
+      }
+    },
+    "stream_ticket": {
+      "request": {
+        "miniapp_action": "stream_ticket",
+        "init_data": "<tg.initData>",
+        "track_id": "<uuid>"
+      }
+    },
+    "listening_heartbeat": {
+      "request": {
+        "miniapp_action": "listening_heartbeat",
+        "init_data": "<tg.initData>",
+        "track_id": "<uuid>",
+        "session_id": "<uuid>",
+        "elapsed_sec": 45
+      }
+    },
+    "toggle_favorite": {
+      "request": {
+        "miniapp_action": "toggle_favorite",
+        "init_data": "<tg.initData>",
+        "track_id": "<uuid>"
       }
     },
     "ask_ai": {
@@ -75,11 +117,8 @@
         "miniapp_action": "ask_ai",
         "init_data": "<tg.initData>",
         "prompt": "string",
-        "lang": "fa|en"
-      },
-      "response": {
-        "ok": true,
-        "reply": "string"
+        "mode": "chat|playlist|analyze|mood",
+        "history": []
       }
     },
     "get_lyrics": {
@@ -88,21 +127,20 @@
         "init_data": "<tg.initData>",
         "artist": "string",
         "title": "string"
-      },
-      "response": {
-        "ok": true,
-        "lyrics": "string"
       }
     },
-    "buy_shop_item": {
+    "update_settings": {
       "request": {
-        "miniapp_action": "buy_shop_item",
+        "miniapp_action": "update_settings",
         "init_data": "<tg.initData>",
-        "item_id": "<id>"
-      },
-      "response": {
-        "ok": true,
-        "xp_total": 100
+        "language": "fa|en",
+        "leaderboard_visibility": true
+      }
+    },
+    "xp_history": {
+      "request": {
+        "miniapp_action": "xp_history",
+        "init_data": "<tg.initData>"
       }
     }
   }
