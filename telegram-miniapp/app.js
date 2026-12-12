@@ -55,6 +55,9 @@
     trackFilter: "all",
     trackQuery: "",
     shopCategory: "all",
+    shopQuery: "",
+    shopSort: "featured",
+    leaderboardVisible: true,
     selectedShopItem: null,
     // Player state
     currentTrackIndex: -1,
@@ -331,6 +334,7 @@
         tracks: state.tracks, shop: state.shop, leaderboard: state.leaderboard,
         badges: state.badges, dailyQuests: state.dailyQuests, nextGiftAt: state.nextGiftAt,
         ownedThemes: state.ownedThemes, ownedBadges: state.ownedBadges,
+        leaderboardVisible: state.leaderboardVisible,
         referralLink: state.referralLink, lang: state.lang, theme: state.theme
       };
       const serialized = JSON.stringify(snapshot);
@@ -352,6 +356,7 @@
       state.dailyQuests = c.dailyQuests || {}; state.nextGiftAt = c.nextGiftAt || null;
       state.ownedThemes = Array.isArray(c.ownedThemes) ? c.ownedThemes : ["violet"];
       state.ownedBadges = Array.isArray(c.ownedBadges) ? c.ownedBadges : [];
+      state.leaderboardVisible = c.leaderboardVisible !== false;
       state.referralLink = c.referralLink || "";
       if (c.lang === "fa" || c.lang === "en") state.lang = c.lang;
       if (THEMES.includes(c.theme)) state.theme = c.theme;
@@ -519,6 +524,7 @@ function applyLanguage() {
     $("statXp").textContent=xpTotal.toLocaleString(); $("statStreak").textContent=String(state.streakDays);
     $("statTracks").textContent=String(state.tracks.length); $("shopXpBalance").textContent=xpBalance.toLocaleString();
     $("statRank").textContent=p.my_rank?("#"+p.my_rank):"—";
+    $("leaderboardVisibilityToggle").checked = state.leaderboardVisible !== false;
     $("vipBadge").textContent=isVip?"VIP":"Free"; $("vipBadge").className=`badge-pill ${isVip?"badge-vip":"badge-free"}`;
     $("vipCrown").classList.toggle("hidden",!isVip); $("avatarWrap").classList.toggle("is-vip",isVip);
     $("giftBtn").disabled=state.dailyClaimed; $("giftBtnText").textContent=state.dailyClaimed?d.giftClaimed:d.giftBtn;
@@ -691,50 +697,84 @@ function createTrackRow(track, idx) {
   function renderShop() {
     const grid = $("shopGrid");
     grid.textContent = "";
-
-    const items = state.shop.filter((it) => {
-      if (state.shopCategory === "all") return true;
-      const cat = (it.category || "").toLowerCase();
-      return cat.includes(state.shopCategory);
+    const query = String(state.shopQuery || "").trim().toLocaleLowerCase();
+    const items = (state.shop || []).filter((it) => {
+      const categoryMatches = state.shopCategory === "all" || String(it.category || "").toLowerCase() === state.shopCategory;
+      if (!categoryMatches) return false;
+      if (!query) return true;
+      const searchable = [
+        it.title_fa, it.title_en, it.desc_fa, it.desc_en, it.rarity_fa, it.rarity_en,
+        ...(Array.isArray(it.tags_fa) ? it.tags_fa : []),
+        ...(Array.isArray(it.tags_en) ? it.tags_en : [])
+      ].join(" ").toLocaleLowerCase();
+      return searchable.includes(query);
     });
-
+    items.sort((a, b) => {
+      if (state.shopSort === "price_asc") return Number(a.xp_price || 0) - Number(b.xp_price || 0);
+      if (state.shopSort === "price_desc") return Number(b.xp_price || 0) - Number(a.xp_price || 0);
+      if (state.shopSort === "name") {
+        const an = String(state.lang === "fa" ? (a.title_fa || a.title_en) : (a.title_en || a.title_fa));
+        const bn = String(state.lang === "fa" ? (b.title_fa || b.title_en) : (b.title_en || b.title_fa));
+        return an.localeCompare(bn, state.lang);
+      }
+      return Number(Boolean(b.is_featured)) - Number(Boolean(a.is_featured)) || Number(a.xp_price || 0) - Number(b.xp_price || 0);
+    });
+    $("shopResultsCount").textContent = state.lang === "fa" ? `${items.length} آیتم از ${(state.shop || []).length}` : `${items.length} of ${(state.shop || []).length} items`;
     if (!items.length) {
       const emp = document.createElement("div");
       emp.className = "empty-state";
       emp.style.gridColumn = "1 / -1";
-      emp.textContent = state.lang === "fa" ? "آیتمی در این دسته‌بندی یافت نشد." : "No items in this category.";
+      emp.textContent = state.lang === "fa" ? "آیتمی با این مشخصات پیدا نشد." : "No matching items found.";
       grid.appendChild(emp);
       return;
     }
-
     items.forEach((item) => {
-      const card = document.createElement("div");
+      const card = document.createElement("button");
+      card.type = "button";
       card.className = "shop-card";
-
-      const top = document.createElement("div");
-      const icon = document.createElement("div");
-      icon.className = "shop-card-icon";
-      icon.textContent = item.icon || "🛍️";
-
+      card.setAttribute("aria-label", state.lang === "fa" ? (item.title_fa || item.title_en || "آیتم فروشگاه") : (item.title_en || item.title_fa || "Shop item"));
+      const media = document.createElement("div");
+      media.className = "shop-card-media";
+      const imageUrl = String(item.remote_url || "");
+      if (/^https:\/\//i.test(imageUrl)) {
+        const image = document.createElement("img");
+        image.src = imageUrl;
+        image.alt = state.lang === "fa" ? (item.title_fa || "تصویر آیتم") : (item.title_en || "Item image");
+        image.loading = "lazy";
+        image.decoding = "async";
+        image.onerror = () => { media.textContent = item.icon || (item.category === "vip" ? "👑" : "🛍️"); media.classList.add("media-fallback"); };
+        media.appendChild(image);
+      } else {
+        media.textContent = item.icon || (item.category === "vip" ? "👑" : "🛍️");
+        media.classList.add("media-fallback");
+      }
       const title = document.createElement("div");
       title.className = "shop-card-title";
-      title.style.marginTop = "8px";
       title.textContent = state.lang === "fa" ? (item.title_fa || item.title_en || "Item") : (item.title_en || item.title_fa || "Item");
-
       const desc = document.createElement("div");
       desc.className = "shop-card-desc";
-      desc.style.marginTop = "3px";
-      desc.textContent = state.lang === "fa" ? (item.desc_fa || item.description || "") : (item.desc_en || item.description || "");
-
-      top.append(icon, title, desc);
-
-      const price = document.createElement("div");
+      const description = state.lang === "fa" ? (item.desc_fa || item.rarity_fa) : (item.desc_en || item.rarity_en);
+      desc.textContent = description || (state.lang === "fa" ? "آیتم اختصاصی BatMusic" : "Exclusive BatMusic item");
+      const top = document.createElement("div");
+      top.append(media, title, desc);
+      const footer = document.createElement("div");
+      footer.className = "shop-card-footer";
+      const price = document.createElement("span");
       price.className = "shop-price-pill mono";
       price.textContent = `${Number(item.xp_price || 0).toLocaleString()} XP`;
-
-      card.append(top, price);
+      footer.appendChild(price);
+      if (item.is_featured) {
+        const featured = document.createElement("span");
+        featured.className = "shop-featured-pill";
+        featured.textContent = state.lang === "fa" ? "ویژه" : "Featured";
+        footer.appendChild(featured);
+      }
+      card.append(top, footer);
       if (item.owned && item.category !== "vip") {
-        const owned=document.createElement("div");owned.className="shop-owned-pill";owned.textContent=state.lang==="fa"?"خریداری‌شده / تجهیز":"Owned / Equip";card.appendChild(owned);
+        const owned = document.createElement("div");
+        owned.className = "shop-owned-pill";
+        owned.textContent = state.lang === "fa" ? "خریداری‌شده · آماده تجهیز" : "Owned · Ready to equip";
+        card.appendChild(owned);
       }
       card.onclick = () => openShopModal(item);
       grid.appendChild(card);
@@ -756,67 +796,74 @@ function createTrackRow(track, idx) {
     const list = $("rankList");
     podium.textContent = "";
     list.textContent = "";
-
-    const top = state.leaderboard || [];
-    const order = [1, 0, 2]; // 2nd, 1st, 3rd visual podium
+    const top = Array.isArray(state.leaderboard) ? state.leaderboard : [];
+    $("rankSummary").textContent = state.lang === "fa"
+      ? `${top.length.toLocaleString()} حساب در رتبه‌بندی · همگام‌سازی خودکار هر ۱۵ ثانیه`
+      : `${top.length.toLocaleString()} accounts · auto-sync every 15 seconds`;
+    const order = [1, 0, 2];
     const medals = ["🥇", "🥈", "🥉"];
-
     order.forEach((idx) => {
       const u = top[idx];
       const col = document.createElement("div");
       col.className = `podium-col rank-${idx + 1}`;
-      if (!u) {
-        col.style.opacity = "0.25";
-        podium.appendChild(col);
-        return;
-      }
+      if (!u) { col.style.opacity = "0.25"; podium.appendChild(col); return; }
       const name = u.display_name || u.username || "Player";
       const med = document.createElement("span");
       med.className = "podium-medal";
       med.textContent = medals[idx];
-
       const av = document.createElement("div");
       av.className = "podium-avatar";
-      av.textContent = name[0].toUpperCase();
-
+      if (u.avatar_url && /^https:\/\//i.test(String(u.avatar_url))) {
+        const image = document.createElement("img");
+        image.src = String(u.avatar_url);
+        image.alt = "";
+        image.loading = "lazy";
+        image.onerror = () => { av.textContent = name[0].toUpperCase(); };
+        av.appendChild(image);
+      } else av.textContent = name[0].toUpperCase();
       const nm = document.createElement("div");
       nm.className = "podium-name";
       nm.textContent = name;
-
       const xp = document.createElement("div");
       xp.className = "podium-xp mono";
       xp.textContent = `${Number(u.xp_total || 0).toLocaleString()} XP`;
-
       col.append(med, av, nm, xp);
       podium.appendChild(col);
     });
-
     const myUser = state.profile?.username;
     top.forEach((u, i) => {
       const row = document.createElement("div");
       const isMe = Boolean((state.profile?.id && u.id === state.profile.id) || (myUser && u.username === myUser));
       row.className = `rank-row ${isMe ? "is-me" : ""}`;
-
       const left = document.createElement("div");
       left.className = "rank-left";
-
       const num = document.createElement("span");
       num.className = "rank-num mono";
-      num.textContent = `#${i + 1}`;
-
+      num.textContent = `#${Number(u.rank || i + 1)}`;
+      const details = document.createElement("div");
+      details.className = "rank-player-details";
       const nm = document.createElement("span");
       nm.className = "rank-name";
-      nm.textContent = `${u.display_name || u.username || "Player"}${u.is_vip ? " 👑" : ""}${u.equipped_badge ? " · "+u.equipped_badge : ""}`;
-
-      left.append(num, nm);
-
+      nm.textContent = `${u.display_name || u.username || "Player"}${u.is_vip ? " 👑" : ""}${u.equipped_badge ? " · " + u.equipped_badge : ""}`;
+      const platform = document.createElement("span");
+      platform.className = "rank-platform-pill";
+      platform.textContent = u.is_telegram_linked ? "BatMusic + Telegram" : "BatMusic";
+      details.append(nm, platform);
+      left.append(num, details);
       const xp = document.createElement("span");
       xp.className = "rank-xp-pill mono";
       xp.textContent = `${Number(u.xp_total || 0).toLocaleString()} XP`;
-
       row.append(left, xp);
       list.appendChild(row);
     });
+    const myRankBar = $("yourRankBar");
+    const myRank = Number(state.profile?.my_rank || 0);
+    if (myRank > 0) {
+      myRankBar.textContent = state.lang === "fa"
+        ? `رتبه فعلی شما: #${myRank} از ${top.length.toLocaleString()} حساب قابل‌نمایش`
+        : `Your current rank: #${myRank} of ${top.length.toLocaleString()} visible accounts`;
+      myRankBar.classList.remove("hidden");
+    } else myRankBar.classList.add("hidden");
   }
 
   function renderAiPromptChips() {
@@ -1015,6 +1062,7 @@ async function loadDashboard() {
       }
       $("statusBanner").classList.remove("network-warning");
       state.isLinked=Boolean(data.linked);
+      state.leaderboardVisible = data.leaderboard_visible !== false;
       state.profile=data.profile||{
         display_name:[data.telegram_user?.first_name,data.telegram_user?.last_name].filter(Boolean).join(" ")||"Telegram User",
         username:data.telegram_user?.username||"",level:1,xp_total:0,xp_balance:0,is_vip:false,my_rank:data.my_rank||null
@@ -1109,15 +1157,27 @@ async function searchLyrics(e) {
 function openShopModal(item) {
     haptic("light");
     state.selectedShopItem = item;
-    $("shopModalIcon").textContent = item.icon || "🛍️";
+    const preview = $("shopModalIcon");
+    preview.textContent = "";
+    preview.classList.add("has-preview");
+    const imageUrl = String(item.remote_url || "");
+    if (/^https:\/\//i.test(imageUrl)) {
+      const image = document.createElement("img");
+      image.src = imageUrl;
+      image.alt = state.lang === "fa" ? (item.title_fa || "تصویر آیتم") : (item.title_en || "Item image");
+      image.loading = "eager";
+      image.onerror = () => { preview.textContent = item.icon || "🛍️"; preview.classList.remove("has-preview"); };
+      preview.appendChild(image);
+    } else {
+      preview.textContent = item.icon || "🛍️";
+      preview.classList.remove("has-preview");
+    }
     $("shopModalName").textContent = state.lang === "fa" ? (item.title_fa || item.title_en) : (item.title_en || item.title_fa);
-    $("shopModalDesc").textContent = state.lang === "fa" ? (item.desc_fa || item.description || "") : (item.desc_en || item.description || "");
+    $("shopModalDesc").textContent = state.lang === "fa" ? (item.desc_fa || item.rarity_fa || "") : (item.desc_en || item.rarity_en || "");
     $("shopModalPrice").textContent = `${Number(item.xp_price || 0).toLocaleString()} XP`;
     $("confirmBuyBtn").textContent = item.owned && item.category !== "vip" ? (state.lang==="fa"?"تجهیز آیتم":"Equip item") : (state.lang==="fa"?"خرید با XP":"Buy with XP");
     openModal("shopModal");
-  }
-
-  async function confirmPurchase() {
+  }  async function confirmPurchase() {
     const item=state.selectedShopItem;if(!item)return;
     const price=Number(item.xp_price||0),balance=Number(state.profile?.xp_balance||0);
     if(!item.owned&&balance<price){haptic("error");showToast(t().notEnoughXp);return;}
@@ -1262,6 +1322,28 @@ function openShopModal(item) {
   });
 
   $("settingsBtn").onclick = () => { haptic("light"); openModal("settingsModal"); };
+  $("leaderboardVisibilityToggle").onchange = async () => {
+    const toggle = $("leaderboardVisibilityToggle");
+    if (!state.isTelegram || !state.isLinked) {
+      toggle.checked = state.leaderboardVisible !== false;
+      showToast(state.lang === "fa" ? "ابتدا حساب BatMusic را متصل کنید." : "Link your BatMusic account first.");
+      return;
+    }
+    const nextValue = Boolean(toggle.checked);
+    toggle.disabled = true;
+    try {
+      const result = await callMiniApi("update_settings", { leaderboard_visibility: nextValue });
+      if (!result?.ok) throw new Error(result?.reason || "settings_update_failed");
+      state.leaderboardVisible = nextValue;
+      saveBootstrapCache();
+      await refreshLiveLeaderboard();
+      showToast(state.lang === "fa" ? (nextValue ? "نمایش شما در لیدربورد فعال شد." : "نمایش شما در لیدربورد خاموش شد.") : (nextValue ? "You are visible on the leaderboard." : "You are hidden from the leaderboard."));
+    } catch (_) {
+      state.leaderboardVisible = !nextValue;
+      toggle.checked = state.leaderboardVisible;
+      showToast(state.lang === "fa" ? "ذخیره تنظیم حریم خصوصی انجام نشد." : "Could not save privacy setting.");
+    } finally { toggle.disabled = false; }
+  };
   $("closeSettingsModal").onclick = closeAllModals;
   $("closePlayerModal").onclick = closeAllModals;
   $("closeShopModal").onclick = closeAllModals;
@@ -1305,6 +1387,15 @@ function openShopModal(item) {
       renderShop();
     };
   });
+  $("shopSearchInput").addEventListener("input", (event) => {
+    state.shopQuery = String(event.target.value || "");
+    renderShop();
+  });
+  $("shopSortSelect").addEventListener("change", (event) => {
+    state.shopSort = String(event.target.value || "featured");
+    renderShop();
+  });
+  $("refreshLeaderboardBtn").onclick = () => { haptic("light"); void refreshLiveLeaderboard(); };
 
   $("segAiBtn").onclick = () => { haptic("light"); setAiSegment("chat"); };
   $("segLyricsBtn").onclick = () => { haptic("light"); setAiSegment("lyrics"); };
