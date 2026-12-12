@@ -1440,15 +1440,16 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const today = utcDayKey();
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   // Load the complete account snapshot in parallel.
+  // Optional dashboard sections must not block the core account profile.
   const [claimRows, badgeRows, questRows, rankCount, settingsRows, tracksResult, shopResult, leaderboardResult] = await Promise.all([
-    db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." + telegramUser.id + "&order=claim_date.desc&limit=1"),
-    db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)),
-    db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1"),
-    dbCount("profiles?select=id,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&or=(xp_total.gt." + num(p.xp_total) + ",and(xp_total.eq." + num(p.xp_total) + ",id.lt." + encodeURIComponent(userId) + "))"),
-    db("user_settings?select=language&user_id=eq." + encodeURIComponent(userId) + "&limit=1"),
-    miniAppTracks(telegramUser.id, userId),
-    miniAppShop(telegramUser.id, userId),
-    miniAppLeaderboard(telegramUser.id, userId),
+    db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." + telegramUser.id + "&order=claim_date.desc&limit=1").catch(() => []),
+    db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)).catch(() => []),
+    db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1").catch(() => []),
+    dbCount("profiles?select=id,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&or=(xp_total.gt." + num(p.xp_total) + ",and(xp_total.eq." + num(p.xp_total) + ",id.lt." + encodeURIComponent(userId) + "))").catch(() => 0),
+    db("user_settings?select=language&user_id=eq." + encodeURIComponent(userId) + "&limit=1").catch(() => []),
+    miniAppTracks(telegramUser.id, userId).catch(() => ({ok:false,tracks:[]})),
+    miniAppShop(telegramUser.id, userId).catch(() => ({ok:false,shop:[],owned_themes:["violet"],owned_badges:[]})),
+    miniAppLeaderboard(telegramUser.id, userId).catch(() => ({ok:false,leaderboard:[]})),
   ]);
   const lastClaim = Array.isArray(claimRows) && isObj(claimRows[0]) ? claimRows[0] : null;
   const lastClaimDate = lastClaim ? str(lastClaim.claim_date, 10) : "";
@@ -1469,11 +1470,13 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
     gift_done: dailyClaimed, ai_or_lyrics_done:false, track_done:false, combo_claimed:false,
   };
   const myRank = num(rankCount) + 1;
+  const xpTotal = num(p.xp_total, num(p.xp));
+  const xpBalance = num(p.xp_balance, xpTotal);
   const profileData = {
     id:userId, display_name:str(p.display_name || p.username || telegramUser.first_name || "BatMusic User",80),
     username:str(p.username,64), email:str(p.email,180), avatar_url:str(p.avatar_url,1000), header_url:str(p.header_url,1000),
-    followers_count:num(p.followers_count), following_count:num(p.following_count), level:Math.floor(num(p.xp_total)/500)+1,
-    xp_total:num(p.xp_total), xp_balance:num(p.xp_balance), is_vip:vipActive,
+    followers_count:num(p.followers_count), following_count:num(p.following_count), level:num(p.level,Math.floor(xpTotal/500)+1),
+    xp_total:xpTotal, xp_balance:xpBalance, is_vip:vipActive,
     vip_expires_at:expiry || null, equipped_theme:str(p.equipped_theme,64) || "violet",
     equipped_badge:p.equipped_badge || null, my_rank:myRank,
     referral_link:"https://t.me/BatMusic_bot?start=ref_" + userId,
