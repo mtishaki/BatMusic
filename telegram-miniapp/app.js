@@ -321,7 +321,7 @@
   const telegramCacheUserId = String(telegramUnsafeUser?.id || "");
   const bootstrapCacheKey = telegramCacheUserId ? "bat_bootstrap_v2_" + telegramCacheUserId : "";
   function saveBootstrapCache() {
-    if (!bootstrapCacheKey || !state.isTelegram || !state.isLinked) return;
+    if (!bootstrapCacheKey || !state.isTelegram) return;
     try {
       const snapshot = {
         version: 2, saved_at: Date.now(), linked: state.isLinked,
@@ -341,8 +341,8 @@
       const raw = localStorage.getItem(bootstrapCacheKey);
       if (!raw) return false;
       const c = JSON.parse(raw);
-      if (!c || c.version !== 2 || !c.linked || !c.profile || !Array.isArray(c.tracks) || !Array.isArray(c.shop)) return false;
-      state.isLinked = true; state.hasCachedBootstrap = true;
+      if (!c || c.version !== 2 || typeof c.linked !== "boolean" || !c.profile || !Array.isArray(c.tracks) || !Array.isArray(c.shop)) return false;
+      state.isLinked = Boolean(c.linked); state.hasCachedBootstrap = true;
       state.profile = c.profile; state.streakDays = Number(c.streakDays || 0);
       state.dailyClaimed = Boolean(c.dailyClaimed); state.tracks = c.tracks;
       state.shop = c.shop; state.leaderboard = Array.isArray(c.leaderboard) ? c.leaderboard : [];
@@ -354,7 +354,7 @@
       if (c.lang === "fa" || c.lang === "en") state.lang = c.lang;
       if (THEMES.includes(c.theme)) state.theme = c.theme;
       state.favorites = new Set(state.tracks.filter(x => x && x.is_favorite).map(x => String(x.id)));
-      loadedSections.add("tracks"); loadedSections.add("shop");
+      if (state.isLinked) { loadedSections.add("tracks"); loadedSections.add("shop"); }
       return true;
     } catch (_) { return false; }
   }
@@ -1028,7 +1028,7 @@ async function loadDashboard() {
       if(data.language==="en"||data.language==="fa")state.lang=data.language;
       state.theme=data.profile?.equipped_theme||"violet";
       renderAllDynamic();applyTheme(state.theme);applyLanguage();renderQuests();
-      state.hasCachedBootstrap = state.isLinked;
+      state.hasCachedBootstrap = true;
       saveBootstrapCache();
       if(state.isLinked){void loadSection("tracks");void loadSection("shop");}
       else {
