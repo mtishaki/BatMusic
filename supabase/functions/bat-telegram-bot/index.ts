@@ -1441,15 +1441,12 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   // Load the complete account snapshot in parallel.
   // Optional dashboard sections must not block the core account profile.
-  const [claimRows, badgeRows, questRows, rankCount, settingsRows, tracksResult, shopResult, leaderboardResult] = await Promise.all([
+  const [claimRows, badgeRows, questRows, rankCount, settingsRows] = await Promise.all([
     db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." + telegramUser.id + "&order=claim_date.desc&limit=1").catch(() => []),
     db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)).catch(() => []),
     db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1").catch(() => []),
     dbCount("profiles?select=id,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&or=(xp_total.gt." + num(p.xp_total) + ",and(xp_total.eq." + num(p.xp_total) + ",id.lt." + encodeURIComponent(userId) + "))").catch(() => 0),
     db("user_settings?select=language,leaderboard_visibility,profile_visibility&user_id=eq." + encodeURIComponent(userId) + "&limit=1").catch(() => []),
-    miniAppTracks(telegramUser.id, userId).catch(() => ({ok:false,tracks:[]})),
-    miniAppShop(telegramUser.id, userId).catch(() => ({ok:false,shop:[],owned_themes:["violet"],owned_badges:[]})),
-    miniAppLeaderboard(telegramUser.id, userId).catch(() => ({ok:false,leaderboard:[]})),
   ]);
   const lastClaim = Array.isArray(claimRows) && isObj(claimRows[0]) ? claimRows[0] : null;
   const lastClaimDate = lastClaim ? str(lastClaim.claim_date, 10) : "";
@@ -1487,11 +1484,6 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
     next_gift_at:dailyClaimed ? new Date(Date.now() + (86400000 - (Date.now()%86400000))).toISOString() : null,
     daily_quests:quests,
     badges:badgeCatalog.map(b => ({...b, unlocked:badgesUnlocked.has(b.key), unlocked_at:badgesUnlocked.get(b.key)?.unlocked_at || null})),
-    tracks:isObj(tracksResult)&&Array.isArray(tracksResult.tracks)?tracksResult.tracks:[],
-    shop:isObj(shopResult)&&Array.isArray(shopResult.shop)?shopResult.shop:[],
-    owned_themes:isObj(shopResult)&&Array.isArray(shopResult.owned_themes)?shopResult.owned_themes:["violet"],
-    owned_badges:isObj(shopResult)&&Array.isArray(shopResult.owned_badges)?shopResult.owned_badges:[],
-    leaderboard:isObj(leaderboardResult)&&Array.isArray(leaderboardResult.leaderboard)?leaderboardResult.leaderboard:[],
     language:str(setting.language,2)||"fa",
     leaderboard_visible:setting.leaderboard_visibility!==false,
     profile_visible:setting.profile_visibility!==false,
