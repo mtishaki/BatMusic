@@ -662,6 +662,7 @@
 
     // Direct Connect Card on Home (shown cleanly if in Telegram & not yet linked)
     $("accountConnectCard").classList.toggle("hidden", !state.isTelegram || !state.hasTelegramInitData || state.isLinked);
+    $("connectAccountBtn").classList.toggle("hidden", !state.isTelegram || !state.hasTelegramInitData || state.isLinked);
     $("unlinkAccountBtn").classList.toggle("hidden", !state.isLinked);
     $("settingsQuickRegBtn").classList.toggle("hidden", state.isLinked);
 
@@ -2056,6 +2057,13 @@
   $("settingsBtn").onclick = () => {
     haptic("light");
     openModal("settingsModal");
+  };
+
+  $("connectAccountBtn").onclick = () => {
+    haptic("light");
+    openModal("settingsModal");
+    $("accountConnectSettingsSection").scrollIntoView({ behavior: "smooth", block: "center" });
+    $("settingsLinkCodeInput").focus({ preventScroll: true });
   };
   $("closeSettingsModal").onclick = closeAllModals;
   $("closePlayerModal").onclick = closeAllModals;
