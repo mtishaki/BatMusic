@@ -942,65 +942,29 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
   const parts = query.split(/\s+-\s+|\s+از\s+/);
   const trackName = str(parts[0], 120);
   const artistName = parts.length > 1 ? str(parts.slice(1).join(" "), 120) : "";
-
   const searchRes = await callFunction("bat-lyrics", {
-    action: "search",
-    query: query.slice(0, 180),
-    trackName,
-    artistName,
+    action: "search", query: query.slice(0, 180), trackName, artistName,
   });
-
-  let candidates = extractLyricsTracks(searchRes);
-  if (!candidates.length && trackName) {
-    const getRes = await callFunction("bat-lyrics", {
-      action: "get",
-      trackName,
-      artistName,
-    });
-    candidates = extractLyricsTracks(getRes);
-  }
-
+  const candidates = extractLyricsTracks(searchRes);
   if (!candidates.length) {
-    await say(chat, t(u, { fa: "متن آهنگ پیدا نشد.", en: "Lyrics not found." }));
+    await say(chat, t(u, { fa: "آهنگی با این مشخصات پیدا نشد. نام خواننده و عنوان را دقیق‌تر بفرست.", en: "No matching track was found. Try a more exact title and artist." }));
     return;
   }
-
-  const first = candidates.find((v) => Boolean(v.syncedLyrics || v.plainLyrics)) || candidates[0];
-  let record: Obj = first;
-  const recId = num(first.id);
-  if (recId > 0 && !first.plainLyrics && !first.syncedLyrics) {
-    try {
-      const full = await callFunction("bat-lyrics", { action: "getById", id: recId });
-      if (isObj(full)) {
-        const inner = isObj(full.track) ? full.track : full;
-        if (typeof inner.plainLyrics === "string" || typeof inner.syncedLyrics === "string" || typeof inner.trackName === "string") {
-          record = inner;
-        }
-      }
-    } catch {
-      // Keep candidate record if getById fails
-    }
-  }
-
-  const text = str(record.syncedLyrics || record.plainLyrics, 3300);
-  if (!text) {
-    await say(chat, t(u, { fa: "آهنگ پیدا شد اما متن آن در دسترس نیست.", en: "Track found, but lyrics are unavailable." }));
-    return;
-  }
-  // Return only a brief preview here; direct full-lyrics reproduction is not supported.
-  const preview = text.length > 90 ? text.slice(0, 90).trimEnd() + "…" : text;
+  const record = candidates.find((v) => Boolean(v.trackName || v.artistName)) || candidates[0];
+  const foundTitle = str(record.trackName, 150) || trackName || query;
+  const foundArtist = str(record.artistName, 120) || artistName;
+  const lookup = (foundTitle + (foundArtist ? " " + foundArtist : "") + " lyrics").trim();
+  const searchUrl = "https://www.google.com/search?q=" + encodeURIComponent(lookup);
   try {
     const userId = await linked(u.id);
     if (userId) await awardXP(userId, "bot", "get_lyrics", 5, "get_lyrics:" + crypto.randomUUID(), 2, { query: query.slice(0,180) });
   } catch { console.error("[bat-telegram-bot] lyrics_xp_failed", { telegramUserId: u.id }); }
   await say(
     chat,
-    "🎶 <b>" +
-      esc(record.trackName || query) +
-      "</b> — " +
-      esc(record.artistName || "") +
-      "\n\n" +
-      esc(preview),
+    "🎵 <b>آهنگ شناسایی شد</b>\n\n<b>" + esc(foundTitle) + "</b>" +
+      (foundArtist ? " — " + esc(foundArtist) : "") +
+      "\n\nبرای مشاهده متن در منبع منتشرکننده، از این جست‌وجو استفاده کن:\n<a href=\"" +
+      esc(searchUrl) + "\">🔎 جست‌وجوی متن آهنگ</a>",
   );
 }
 function isReplyToAudio(message: Message): Message | null {
