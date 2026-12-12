@@ -1020,16 +1020,20 @@ async function loadDashboard() {
         username:data.telegram_user?.username||"",level:1,xp_total:0,xp_balance:0,is_vip:false,my_rank:data.my_rank||null
       };
       state.streakDays=Number(data.streak_days||0);state.dailyClaimed=Boolean(data.daily_claimed);
-      if(!state.hasCachedBootstrap){state.tracks=[];state.shop=[];}
+      state.tracks=Array.isArray(data.tracks)?data.tracks:[];
+      state.shop=Array.isArray(data.shop)?data.shop:[];
+      state.favorites=new Set(state.tracks.filter(x=>x.is_favorite).map(x=>String(x.id)));
       state.leaderboard=Array.isArray(data.leaderboard)?data.leaderboard:[];
-      loadedSections.clear();state.badges=Array.isArray(data.badges)?data.badges:[];
+      loadedSections.clear();
+      loadedSections.add("tracks");loadedSections.add("shop");loadedSections.add("leaderboard");
+      state.badges=Array.isArray(data.badges)?data.badges:[];
       state.dailyQuests=data.daily_quests||{};state.nextGiftAt=data.next_gift_at||null;
       state.ownedThemes=Array.isArray(data.owned_themes)?data.owned_themes:[];
       state.ownedBadges=Array.isArray(data.owned_badges)?data.owned_badges:[];
       state.referralLink=data.profile?.referral_link||"";
       if(data.language==="en"||data.language==="fa")state.lang=data.language;
       state.theme=data.profile?.equipped_theme||"violet";
-      renderAllDynamic();applyTheme(state.theme);applyLanguage();renderQuests();
+      renderAllDynamic();renderTracks();renderShop();renderLeaderboard();applyTheme(state.theme);applyLanguage();renderQuests();
       state.hasCachedBootstrap = true;
       saveBootstrapCache();
       if(state.isLinked){void loadSection("tracks");void loadSection("shop");}
@@ -1159,6 +1163,28 @@ function openShopModal(item) {
     sectionLoads.set(action, task);
     return task;
   }
+  let leaderboardRefreshBusy = false;
+  async function refreshLiveLeaderboard() {
+    if (!state.isTelegram || !state.isLinked || document.hidden || leaderboardRefreshBusy) return;
+    leaderboardRefreshBusy = true;
+    try {
+      const data = await callMiniApi("leaderboard");
+      if (data?.ok && Array.isArray(data.leaderboard)) {
+        state.leaderboard = data.leaderboard;
+        renderLeaderboard();
+        saveBootstrapCache();
+      }
+    } catch (_) {
+      // Keep the last successful snapshot visible during network interruptions.
+    } finally {
+      leaderboardRefreshBusy = false;
+    }
+  }
+  setInterval(refreshLiveLeaderboard, 15000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void refreshLiveLeaderboard();
+  });
+
   function switchTab(tabName) {
     state.activeTab = tabName;
     document.querySelectorAll(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${tabName}`));
