@@ -208,6 +208,7 @@ function buildMainReplyKeyboard(): Obj {
       ["🎵 آهنگ‌های من", "📊 امتیاز و استریک"],
       ["🤖 هوش مصنوعی BatAI", "📜 متن آهنگ"],
       ["👤 حساب و رمز ورود", "❓ راهنما"],
+      ["📋 منوها و مینی‌اپ"],
     ],
     resize_keyboard: true,
     is_persistent: true,
@@ -224,6 +225,20 @@ async function say(chat: number, text: string, keyboard?: unknown[][]): Promise<
   if (keyboard) p.reply_markup = { inline_keyboard: keyboard };
   else if (privateChatIds.has(chat)) p.reply_markup = buildMainReplyKeyboard();
   await tg("sendMessage", p);
+}
+async function showInlineMenu(chat: number, u: User): Promise<void> {
+  // Switching to inline mode explicitly removes the persistent reply keyboard.
+  privateChatIds.delete(chat);
+  await tg("sendMessage", {
+    chat_id: chat,
+    text: "⌨️ حالت منوها و دکمه مینی‌اپ فعال شد.",
+    reply_markup: { remove_keyboard: true },
+  });
+  const inlineMenu = [
+    ...menu(u),
+    [{ text: "⌨️ نمایش دوباره کیبورد پایین", callback_data: "keyboard:show" }],
+  ];
+  await say(chat, "🦇 <b>منوی اصلی BatMusic</b>\\nاز دکمه‌های زیر استفاده کن:", inlineMenu);
 }
 async function answer(id: string, text?: string): Promise<void> {
   try {
@@ -253,6 +268,7 @@ function languageKeyboard(u?: User): unknown[][] {
 }
 function menu(u?: User): unknown[][] {
   return [
+    [{ text: "🎧 باز کردن BatMusic", web_app: { url: "https://mtishaki.github.io/BatMusic/telegram-miniapp/" } }],
     [
       {
         text: t(u, { fa: "👤 پروفایل", en: "👤 Profile", es: "👤 Perfil", de: "👤 Profil", ar: "👤 الملف الشخصي" }),
@@ -1108,6 +1124,7 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
       case "📜 متن آهنگ": await lyrics(chat, u, ""); return;
       case "👤 حساب و رمز ورود": await showCredentials(chat, chatType, u); return;
       case "❓ راهنما": await help(chat, u); return;
+      case "📋 منوها و مینی‌اپ": await showInlineMenu(chat, u); return;
     }
   }
   const match = text.trim().match(/^\/([a-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
@@ -1204,6 +1221,13 @@ async function updateHandler(update: Update): Promise<void> {
       const data = str(c.data, 100);
       const callbackChat = c.message?.chat;
       if (callbackChat?.type === "private" && callbackChat.id === c.from.id) privateChatIds.add(chat);
+      if (data === "keyboard:show") {
+        if (callbackChat?.type === "private" && callbackChat.id === c.from.id) {
+          privateChatIds.add(chat);
+          await say(chat, "⌨️ کیبورد دائمی پایین صفحه دوباره فعال شد.");
+        }
+        return;
+      }
       if (data === "pwreset:confirm" || data === "pwreset:cancel") {
         if (callbackChat) await confirmPasswordReset(chat, callbackChat.type, c.from, data === "pwreset:confirm");
         return;
