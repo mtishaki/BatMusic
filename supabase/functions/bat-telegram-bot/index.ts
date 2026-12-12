@@ -938,9 +938,41 @@ function extractLyricsTracks(result: unknown): Obj[] {
   if (isObj(result.track)) return [result.track];
   return [];
 }
+async function findRightsClearedLyrics(trackName: string, artistName: string): Promise<string> {
+  if (!trackName.trim() || !artistName.trim()) return "";
+  const trackKey = trackName.trim().toLocaleLowerCase() + "|" + artistName.trim().toLocaleLowerCase();
+  const query = new URLSearchParams({
+    select: "lyrics_text,rights_status",
+    track_key: "eq." + trackKey,
+    rights_status: "in.(public_domain,licensed,permission_granted)",
+    is_active: "eq.true",
+    limit: "1",
+  });
+  const rows = await db("bat_licensed_lyrics?" + query.toString());
+  if (!Array.isArray(rows) || !isObj(rows[0])) return "";
+  const status = str(rows[0].rights_status, 40);
+  if (!["public_domain", "licensed", "permission_granted"].includes(status)) return "";
+  return str(rows[0].lyrics_text, 12000);
+}
+
+function splitEscapedLyrics(value: string, maxLength = 3000): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  for (const character of value) {
+    const encoded = esc(character);
+    if (current.length + encoded.length > maxLength && current) {
+      chunks.push(current);
+      current = "";
+    }
+    current += encoded;
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
 async function lyrics(chat: number, u: User, query: string, replyToMessageId?: number): Promise<void> {
   if (!query) {
-    await say(chat, t(u, { fa: "مثال: /lyrics Starlight - Muse", en: "Example: /lyrics Starlight - Muse" }));
+    await say(chat, t(u, { fa: "مثال: /lyrics نام آهنگ - نام خواننده", en: "Example: /lyrics Track name - Artist" }));
     return;
   }
   const parts = query.split(/\\s+-\\s+|\\s+از\\s+/);
@@ -950,29 +982,62 @@ async function lyrics(chat: number, u: User, query: string, replyToMessageId?: n
     action: "search", query: query.slice(0, 180), trackName, artistName,
   });
   const candidates = extractLyricsTracks(searchRes);
-  if (!candidates.length) {
+  const attempts = [
+    { trackName, artistName },
+    ...candidates.map((item) => ({
+      trackName: str(item.trackName, 150),
+      artistName: str(item.artistName, 120),
+    })),
+  ];
+  const seen = new Set<string>();
+  let foundTitle = trackName || query;
+  let foundArtist = artistName;
+  let lyricsText = "";
+  for (const candidate of attempts) {
+    if (!candidate.trackName || !candidate.artistName) continue;
+    const key = candidate.trackName.toLocaleLowerCase() + "|" + candidate.artistName.toLocaleLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    try {
+      const licensedText = await findRightsClearedLyrics(candidate.trackName, candidate.artistName);
+      if (licensedText) {
+        foundTitle = candidate.trackName;
+        foundArtist = candidate.artistName;
+        lyricsText = licensedText;
+        break;
+      }
+    } catch (error) {
+      console.error("[bat-telegram-bot] licensed_lyrics_lookup_failed", {
+        reason: error instanceof Error ? error.message.slice(0, 80) : "unknown",
+      });
+    }
+  }
+
+  if (!lyricsText) {
     await say(chat, t(u, {
-      fa: "🎵 متن مجاز این آهنگ در آرشیو BatMusic پیدا نشد.",
-      en: "🎵 No licensed or public-domain lyrics were found for this track.",
+      fa: "🎵 متن تأییدشده و دارای مجوز این آهنگ هنوز در آرشیو BatMusic ثبت نشده است.",
+      en: "🎵 Verified, rights-cleared lyrics for this track are not in the BatMusic archive yet.",
     }), undefined, replyToMessageId);
     return;
   }
-  const record = candidates.find((v) => Boolean(v.trackName || v.artistName)) || candidates[0];
-  const foundTitle = str(record.trackName, 150) || trackName || query;
-  const foundArtist = str(record.artistName, 120) || artistName;
-  const lookup = (foundTitle + (foundArtist ? " " + foundArtist : "") + " lyrics").trim();
+
+  const chunks = splitEscapedLyrics(lyricsText);
+  const heading = "🎵 <b>" + esc(foundTitle) + "</b>" +
+    (foundArtist ? " — " + esc(foundArtist) : "") + "\n\n";
+  for (let i = 0; i < chunks.length; i++) {
+    await say(chat, (i === 0 ? heading : "") + chunks[i], undefined, i === 0 ? replyToMessageId : undefined);
+  }
   try {
     const userId = await linked(u.id);
-    if (userId) await awardXP(userId, "bot", "get_lyrics", 5, "get_lyrics:" + crypto.randomUUID(), 2, { query: query.slice(0,180) });
-  } catch { console.error("[bat-telegram-bot] lyrics_xp_failed", { telegramUserId: u.id }); }
-  await say(
-    chat,
-    "🎵 <b>" + esc(foundTitle) + "</b>" +
-      (foundArtist ? " — " + esc(foundArtist) : "") +
-      "\n\nمتن کاملِ دارای مجوز برای این آهنگ در دسترس نیست.",
-    undefined,
-    replyToMessageId,
-  );
+    if (userId) {
+      await awardXP(userId, "bot", "get_lyrics", 5, "get_lyrics:" + crypto.randomUUID(), 2, {
+        query: query.slice(0, 180),
+        rights_cleared: true,
+      });
+    }
+  } catch {
+    console.error("[bat-telegram-bot] lyrics_xp_failed", { telegramUserId: u.id });
+  }
 }
 function isReplyToAudio(message: Message): Message | null {
   const replied = message.reply_to_message;
