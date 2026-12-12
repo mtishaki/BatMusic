@@ -221,6 +221,10 @@ body.has-player .app-shell {
   background: linear-gradient(135deg, rgba(251, 191, 36, 0.14), rgba(139, 92, 246, 0.12));
   border: 1px solid rgba(251, 191, 36, 0.35);
 }
+.status-banner.network-warning { padding: 8px 10px; margin-bottom: 10px; border-color: rgba(56, 189, 248, .35); background: rgba(14, 116, 144, .12); }
+.status-banner.network-warning strong { font-size: 12px; }
+.status-banner.network-warning p { font-size: 10.5px; }
+.status-banner.network-warning button { flex: 0 0 auto; min-height: 32px; padding: 0 11px; }
 .status-banner strong { font-size: 13px; display: block; margin-bottom: 2px; }
 .status-banner p { font-size: 11.5px; color: var(--text-soft); line-height: 1.45; }
 
