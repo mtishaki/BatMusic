@@ -984,6 +984,8 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
     await say(chat, t(u, { fa: "آهنگ پیدا شد اما متن آن در دسترس نیست.", en: "Track found, but lyrics are unavailable." }));
     return;
   }
+  // Return only a brief preview here; direct full-lyrics reproduction is not supported.
+  const preview = text.length > 90 ? text.slice(0, 90).trimEnd() + "…" : text;
   try {
     const userId = await linked(u.id);
     if (userId) await awardXP(userId, "bot", "get_lyrics", 5, "get_lyrics:" + crypto.randomUUID(), 2, { query: query.slice(0,180) });
@@ -995,8 +997,35 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
       "</b> — " +
       esc(record.artistName || "") +
       "\n\n" +
-      esc(text).slice(0, 3450),
+      esc(preview),
   );
+}
+function isReplyToAudio(message: Message): Message | null {
+  const replied = message.reply_to_message;
+  if (!replied) return null;
+  if (replied.audio || replied.voice) return replied;
+  if (replied.document) {
+    const name = str(replied.document.file_name, 180).toLowerCase();
+    const mime = str(replied.document.mime_type, 80).toLowerCase();
+    if (mime.startsWith("audio/") || /\.(mp3|m4a|aac|ogg|opus|flac|wav|wma)$/i.test(name)) return replied;
+  }
+  return null;
+}
+function isLyricsRequest(text: string): boolean {
+  const value = text.trim().toLowerCase();
+  return /^(?:متن\s+آهنگ|متن\s+اهنگ|lyrics|/lyrics)(?:\s|$)/i.test(value);
+}
+function getAudioLyricsQuery(message: Message): string {
+  const audio = message.audio;
+  const document = message.document;
+  let title = str(audio?.title || audio?.file_name || document?.file_name, 180);
+  title = title.replace(/\.(mp3|m4a|aac|ogg|opus|flac|wav|wma)$/i, "").trim();
+  const artist = str(audio?.performer, 120);
+  if (!title || /^(audio|unknown|voice message|audio document)$/i.test(title)) {
+    const caption = str(message.caption, 250);
+    return caption;
+  }
+  return artist ? title + " - " + artist : title;
 }
 function isReplyToBatMusicBot(message: Message): boolean {
   const sender = message.reply_to_message?.from;
@@ -1427,6 +1456,19 @@ async function updateHandler(update: Update): Promise<void> {
     await ensureAutomaticTelegramAccount(m.chat.id, m.chat.type, m.from, incomingText);
     if (m.audio || m.voice || m.document) {
       await saveAudio(m.chat.id, m.from, m);
+      return;
+    }
+    const repliedAudio = isReplyToAudio(m);
+    if (incomingText && repliedAudio && isLyricsRequest(incomingText)) {
+      const query = getAudioLyricsQuery(repliedAudio);
+      if (!query) {
+        await say(m.chat.id, t(m.from, {
+          fa: "🎵 مشخصات آهنگ از فایل قابل تشخیص نبود. نام آهنگ و خواننده را هم در همین ریپلای بنویس؛ مثلاً: متن آهنگ Starlight - Muse",
+          en: "I couldn't read the track details from the file. Include the title and artist in your reply, e.g. Lyrics Starlight - Muse.",
+        }));
+        return;
+      }
+      await lyrics(m.chat.id, m.from, query);
       return;
     }
     if (incomingText) await textCommand(m.chat.id, m.chat.type, m.from, incomingText, isReplyToBatMusicBot(m));
