@@ -32,8 +32,8 @@
   --radius-md: 14px;
   --radius-sm: 10px;
 
-  --font-fa: "Vazirmatn", system-ui, -apple-system, sans-serif;
-  --font-en: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-fa: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+  --font-en: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 /* Alternate BatMusic Themes */
@@ -78,7 +78,7 @@ html[lang="fa"] body { font-family: var(--font-fa); }
 html[lang="en"] body { font-family: var(--font-en); }
 
 .mono {
-  font-family: "Plus Jakarta Sans", ui-monospace, SFMono-Regular, monospace;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
 
