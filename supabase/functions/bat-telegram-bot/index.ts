@@ -1439,13 +1439,16 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   if (!p) return { ok: false, reason: "profile_missing" };
   const today = utcDayKey();
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
-  // Keep the first paint lightweight; collections load only when their tabs open.
-  const [claimRows, badgeRows, questRows, rankCount, settingsRows] = await Promise.all([
+  // Load the complete account snapshot in parallel.
+  const [claimRows, badgeRows, questRows, rankCount, settingsRows, tracksResult, shopResult, leaderboardResult] = await Promise.all([
     db("telegram_daily_claims?select=claim_date,streak_days&telegram_user_id=eq." + telegramUser.id + "&order=claim_date.desc&limit=1"),
     db("user_badges?select=badge_key,xp_awarded,unlocked_at&user_id=eq." + encodeURIComponent(userId)),
     db("user_daily_quests?select=gift_done,ai_or_lyrics_done,track_done,combo_claimed&user_id=eq." + encodeURIComponent(userId) + "&quest_date=eq." + today + "&limit=1"),
     dbCount("profiles?select=id,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&or=(xp_total.gt." + num(p.xp_total) + ",and(xp_total.eq." + num(p.xp_total) + ",id.lt." + encodeURIComponent(userId) + "))"),
     db("user_settings?select=language&user_id=eq." + encodeURIComponent(userId) + "&limit=1"),
+    miniAppTracks(telegramUser.id, userId),
+    miniAppShop(telegramUser.id, userId),
+    miniAppLeaderboard(telegramUser.id, userId),
   ]);
   const lastClaim = Array.isArray(claimRows) && isObj(claimRows[0]) ? claimRows[0] : null;
   const lastClaimDate = lastClaim ? str(lastClaim.claim_date, 10) : "";
@@ -1468,7 +1471,8 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const myRank = num(rankCount) + 1;
   const profileData = {
     id:userId, display_name:str(p.display_name || p.username || telegramUser.first_name || "BatMusic User",80),
-    username:str(p.username,64), email:str(p.email,180), level:Math.floor(num(p.xp_total)/500)+1,
+    username:str(p.username,64), email:str(p.email,180), avatar_url:str(p.avatar_url,1000), header_url:str(p.header_url,1000),
+    followers_count:num(p.followers_count), following_count:num(p.following_count), level:Math.floor(num(p.xp_total)/500)+1,
     xp_total:num(p.xp_total), xp_balance:num(p.xp_balance), is_vip:vipActive,
     vip_expires_at:expiry || null, equipped_theme:str(p.equipped_theme,64) || "violet",
     equipped_badge:p.equipped_badge || null, my_rank:myRank,
@@ -1479,8 +1483,12 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
     next_gift_at:dailyClaimed ? new Date(Date.now() + (86400000 - (Date.now()%86400000))).toISOString() : null,
     daily_quests:quests,
     badges:badgeCatalog.map(b => ({...b, unlocked:badgesUnlocked.has(b.key), unlocked_at:badgesUnlocked.get(b.key)?.unlocked_at || null})),
-    tracks:[], shop:[], owned_themes:["violet"], owned_badges:[],
-    leaderboard:[], language:Array.isArray(settingsRows)&&isObj(settingsRows[0])?str(settingsRows[0].language,2)||"fa":"fa",
+    tracks:isObj(tracksResult)&&Array.isArray(tracksResult.tracks)?tracksResult.tracks:[],
+    shop:isObj(shopResult)&&Array.isArray(shopResult.shop)?shopResult.shop:[],
+    owned_themes:isObj(shopResult)&&Array.isArray(shopResult.owned_themes)?shopResult.owned_themes:["violet"],
+    owned_badges:isObj(shopResult)&&Array.isArray(shopResult.owned_badges)?shopResult.owned_badges:[],
+    leaderboard:isObj(leaderboardResult)&&Array.isArray(leaderboardResult.leaderboard)?leaderboardResult.leaderboard:[],
+    language:Array.isArray(settingsRows)&&isObj(settingsRows[0])?str(settingsRows[0].language,2)||"fa":"fa",
   };
 }
 
@@ -1587,8 +1595,8 @@ async function miniAppXpHistory(telegramUserId:number):Promise<Obj>{
   return {ok:true,events:Array.isArray(rows)?rows:[]};
 }
 
-async function miniAppTracks(telegramUserId:number):Promise<Obj>{
-  const userId=await linked(telegramUserId); if(!userId)return {ok:false,reason:"not_linked"};
+async function miniAppTracks(telegramUserId:number, knownUserId?:string):Promise<Obj>{
+  const userId=knownUserId||await linked(telegramUserId); if(!userId)return {ok:false,reason:"not_linked"};
   const [rows,favorites]=await Promise.all([
     db("telegram_user_tracks?select=id,title,artist,duration,media_type,created_at,telegram_unique_id&telegram_user_id=eq."+telegramUserId+"&order=created_at.desc&limit=100"),
     db("user_favorite_tracks?select=track_id&user_id=eq."+encodeURIComponent(userId)),
@@ -1596,8 +1604,8 @@ async function miniAppTracks(telegramUserId:number):Promise<Obj>{
   const ids=new Set((Array.isArray(favorites)?favorites:[]).filter(isObj).map(x=>str(x.track_id,64)));
   return {ok:true,tracks:(Array.isArray(rows)?rows:[]).filter(isObj).map(x=>({...x,is_favorite:ids.has(str(x.id,64))}))};
 }
-async function miniAppShop(telegramUserId:number):Promise<Obj>{
-  const userId=await linked(telegramUserId); if(!userId)return {ok:false,reason:"not_linked"};
+async function miniAppShop(telegramUserId:number, knownUserId?:string):Promise<Obj>{
+  const userId=knownUserId||await linked(telegramUserId); if(!userId)return {ok:false,reason:"not_linked"};
   const [rows,inventory,legacy]=await Promise.all([
     db("shop_items?select=id,category,title_fa,title_en,subtitle_fa,subtitle_en,xp_price,accent_hex,secondary_hex,surface_tint_hex,remote_url,tags_fa,tags_en,rarity_fa,rarity_en,is_featured,premium_days,plan_code&order=category.asc&limit=100"),
     db("user_inventory?select=item_id,item_type,expires_at&user_id=eq."+encodeURIComponent(userId)),
@@ -1614,8 +1622,8 @@ async function miniAppShop(telegramUserId:number):Promise<Obj>{
   });
   return {ok:true,shop,owned_themes:["violet",...shop.filter(x=>x.category==="theme"&&x.owned).map(x=>str(x.id,128))],owned_badges:shop.filter(x=>x.category==="badge"&&x.owned).map(x=>str(x.id,128))};
 }
-async function miniAppLeaderboard(telegramUserId:number):Promise<Obj>{
-  if(!await linked(telegramUserId)) return {ok:false,reason:"not_linked"};
+async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string):Promise<Obj>{
+  const userId=knownUserId||await linked(telegramUserId);if(!userId)return {ok:false,reason:"not_linked"};
   const rows=await db("profiles?select=id,username,display_name,level,xp_total,is_vip,vip_expires_at,equipped_badge,user_settings!inner(leaderboard_visibility)&user_settings.leaderboard_visibility=eq.true&order=xp_total.desc,id.asc&limit=30");
   return {ok:true,leaderboard:(Array.isArray(rows)?rows:[]).filter(isObj).map((entry,index)=>({
     id:str(entry.id,64),username:str(entry.username,64),display_name:str(entry.display_name||entry.username||"BatMusic User",80),
