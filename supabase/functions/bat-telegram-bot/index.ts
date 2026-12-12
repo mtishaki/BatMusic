@@ -39,7 +39,6 @@ const GIFT_XP = 25;
 
 const SUPPORTED_LANGS: Lang[] = ["fa", "en", "es", "de", "ar"];
 const userLangCache = new Map<number, Lang>();
-const privateChatIds = new Set<number>();
 
 function isObj(v: unknown): v is Obj {
   return typeof v === "object" && v !== null && !Array.isArray(v);
@@ -223,12 +222,16 @@ async function say(chat: number, text: string, keyboard?: unknown[][]): Promise<
     disable_web_page_preview: true,
   };
   if (keyboard) p.reply_markup = { inline_keyboard: keyboard };
-  else if (privateChatIds.has(chat)) p.reply_markup = buildMainReplyKeyboard();
   await tg("sendMessage", p);
+}
+async function sayWithMainReplyKeyboard(chat: number, text: string): Promise<void> {
+  await tg("sendMessage", {
+    chat_id: chat, text: text.slice(0, 3900), parse_mode: "HTML",
+    disable_web_page_preview: true, reply_markup: buildMainReplyKeyboard(),
+  });
 }
 async function showInlineMenu(chat: number, u: User): Promise<void> {
   // Switching to inline mode explicitly removes the persistent reply keyboard.
-  privateChatIds.delete(chat);
   await tg("sendMessage", {
     chat_id: chat,
     text: "⌨️ حالت منوها و دکمه مینی‌اپ فعال شد.",
@@ -352,16 +355,15 @@ async function start(chat: number, u?: User, showLangPicker = true): Promise<voi
   if (showLangPicker) {
     await askLanguage(chat, u);
   }
-  await say(
-    chat,
-    t(u, {
+  const welcomeText = t(u, {
       fa: "🦇 <b>به BatMusic Bot خوش آمدی!</b>\n\nاتصال حساب: <code>/link کد</code>\nتغییر زبان: <code>/lang</code>\nراهنما: <code>/help</code>\n\nفایل صوتی یا ویس بفرست یا فوروارد کن تا در کتابخانه ابری ذخیره شود.",
       en: "🦇 <b>Welcome to BatMusic Bot!</b>\n\nLink account: <code>/link code</code>\nChange language: <code>/lang</code>\nHelp: <code>/help</code>\n\nSend or forward audio to save it in your cloud library.",
       es: "🦇 <b>¡Bienvenido a BatMusic Bot!</b>\n\nVincular cuenta: <code>/link código</code>\nIdioma: <code>/lang</code>\nAyuda: <code>/help</code>\n\nEnvía o reenvía audio para guardarlo en tu biblioteca en la nube.",
       de: "🦇 <b>Willkommen bei BatMusic Bot!</b>\n\nKonto verknüpfen: <code>/link code</code>\nSprache: <code>/lang</code>\nHilfe: <code>/help</code>\n\nSende oder leite Audio weiter, um es in deiner Cloud-Bibliothek zu speichern.",
       ar: "🦇 <b>مرحباً بك في BatMusic Bot!</b>\n\nربط الحساب: <code>/link رمز</code>\nاللغة: <code>/lang</code>\nالمساعدة: <code>/help</code>\n\nأرسل أو أعد توجيه ملف صوتي لحفظه في مكتبتك السحابية.",
-    })
-  );
+    });
+  if (u && chat === u.id) await sayWithMainReplyKeyboard(chat, welcomeText);
+  else await say(chat, welcomeText);
 }
 async function setLangCommand(chat: number, u: User, arg: string): Promise<void> {
   const parsed = normalizeLang(arg);
@@ -1011,7 +1013,7 @@ async function registerTelegramAccount(chat: number, chatType: string, u: User):
     await rpc("complete_telegram_referral", { p_telegram_user_id: u.id, p_invitee_profile_id: createdUserId });
   } catch { console.error("[bat-telegram-bot] registration_rewards_failed", { telegramUserId: u.id }); }
   // Never persist the password. It is delivered only once, in this private chat.
-  await say(chat,
+  await sayWithMainReplyKeyboard(chat,
     "✅ <b>حساب BatMusic ساخته و متصل شد.</b>\n\n" +
     "ایمیل ورود: <code>" + esc(email) + "</code>\n" +
     "رمز عبور موقت (فقط همین‌بار):\n<code>" + esc(password) + "</code>\n\n" +
@@ -1220,11 +1222,9 @@ async function updateHandler(update: Update): Promise<void> {
       if (!chat) return;
       const data = str(c.data, 100);
       const callbackChat = c.message?.chat;
-      if (callbackChat?.type === "private" && callbackChat.id === c.from.id) privateChatIds.add(chat);
       if (data === "keyboard:show") {
         if (callbackChat?.type === "private" && callbackChat.id === c.from.id) {
-          privateChatIds.add(chat);
-          await say(chat, "⌨️ کیبورد دائمی پایین صفحه دوباره فعال شد.");
+          await sayWithMainReplyKeyboard(chat, "⌨️ کیبورد دائمی پایین صفحه دوباره فعال شد.");
         }
         return;
       }
@@ -1287,7 +1287,6 @@ async function updateHandler(update: Update): Promise<void> {
     }
     const m = update.message;
     if (!m?.from) return;
-    if (m.chat.type === "private" && m.chat.id === m.from.id) privateChatIds.add(m.chat.id);
     if (m.audio || m.voice || m.document) {
       await saveAudio(m.chat.id, m.from, m);
       return;
