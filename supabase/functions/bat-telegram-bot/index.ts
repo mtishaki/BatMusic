@@ -7,9 +7,12 @@ type Message = {
   from?: User;
   text?: string;
   caption?: string;
-  audio?: { file_id: string; file_unique_id: string; duration?: number; title?: string; performer?: string; file_name?: string; mime_type?: string };
-  voice?: { file_id: string; file_unique_id: string; duration?: number; mime_type?: string };
-  document?: { file_id: string; file_unique_id: string; file_name?: string; mime_type?: string };
+  audio?: { file_id: string; file_unique_id: string; duration?: number; title?: string; performer?: string; file_name?: string; mime_type?: string; file_size?: number };
+  voice?: { file_id: string; file_unique_id: string; duration?: number; mime_type?: string; file_size?: number };
+  document?: { file_id: string; file_unique_id: string; file_name?: string; mime_type?: string; file_size?: number };
+  video?: { file_id: string; file_unique_id: string; duration?: number; file_name?: string; mime_type?: string; file_size?: number };
+  video_note?: { file_id: string; file_unique_id: string; duration?: number; file_size?: number };
+  animation?: { file_id: string; file_unique_id: string; duration?: number; file_name?: string; mime_type?: string; file_size?: number };
   reply_to_message?: Message;
 };
 type Callback = { id: string; from: User; message?: Message; data?: string };
@@ -1003,13 +1006,84 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
 function isReplyToAudio(message: Message): Message | null {
   const replied = message.reply_to_message;
   if (!replied) return null;
-  if (replied.audio || replied.voice) return replied;
+  if (replied.audio || replied.voice || replied.video || replied.video_note || replied.animation) return replied;
   if (replied.document) {
     const name = str(replied.document.file_name, 180).toLowerCase();
     const mime = str(replied.document.mime_type, 80).toLowerCase();
-    if (mime.startsWith("audio/") || /\.(mp3|m4a|aac|ogg|opus|flac|wav|wma)$/i.test(name)) return replied;
+    if (mime.startsWith("audio/") || mime.startsWith("video/") ||
+        /\.(mp3|m4a|aac|ogg|opus|flac|wav|wma|mp4|m4v|mov|webm|mkv)$/i.test(name)) return replied;
   }
   return null;
+}
+function audioFileInfo(message: Message): { fileId: string; fileName: string; mime: string } | null {
+  const item = message.audio || message.voice || message.video || message.video_note || message.animation || message.document;
+  if (!item) return null;
+  const fileId = str(item.file_id, 512);
+  if (!fileId) return null;
+  const fileName = "file_name" in item ? str(item.file_name, 180) : "";
+  const mime = "mime_type" in item ? str(item.mime_type, 100) : "";
+  return { fileId, fileName, mime };
+}
+async function identifyAudioWithAcrCloud(message: Message): Promise<string> {
+  const host = getEnv("ACRCLOUD_HOST").trim();
+  const accessKey = getEnv("ACRCLOUD_ACCESS_KEY").trim();
+  const accessSecret = getEnv("ACRCLOUD_ACCESS_SECRET").trim();
+  if (!host || !accessKey || !accessSecret) return "";
+  if (!/^[a-z0-9.-]+$/i.test(host)) return "";
+  const info = audioFileInfo(message);
+  if (!info) return "";
+  try {
+    const fileInfo = await tg("getFile", { file_id: info.fileId });
+    if (!isObj(fileInfo)) return "";
+    const filePath = str(fileInfo.file_path, 1024);
+    const fileSize = num(fileInfo.file_size, 0);
+    // Telegram getFile supports downloads up to 20 MB; ACRCloud samples must be below 5 MB.
+    if (!filePath || fileSize <= 0 || fileSize > 5 * 1024 * 1024) return "";
+    const fileResponse = await fetchTimeout(
+      "https://api.telegram.org/file/bot" + TOKEN + "/" + filePath,
+      {},
+      12000,
+    );
+    if (!fileResponse.ok) return "";
+    const bytes = new Uint8Array(await fileResponse.arrayBuffer());
+    if (!bytes.length || bytes.length > 5 * 1024 * 1024) return "";
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const dataType = "audio";
+    const stringToSign = "POST\n/v1/identify\n" + accessKey + "\n" + dataType + "\n1\n" + timestamp;
+    const key = await crypto.subtle.importKey(
+      "raw", new TextEncoder().encode(accessSecret), { name: "HMAC", hash: "SHA-1" }, false, ["sign"],
+    );
+    const signatureBytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(stringToSign)));
+    let binary = "";
+    for (const byte of signatureBytes) binary += String.fromCharCode(byte);
+    const signature = btoa(binary);
+    const form = new FormData();
+    const mime = info.mime || (info.fileName.toLowerCase().endsWith(".mp4") ? "video/mp4" : "application/octet-stream");
+    const filename = info.fileName || (message.video || message.video_note || message.animation ? "telegram-video.mp4" : "telegram-audio.bin");
+    form.append("sample", new Blob([bytes], { type: mime }), filename);
+    form.append("access_key", accessKey);
+    form.append("sample_bytes", String(bytes.length));
+    form.append("timestamp", timestamp);
+    form.append("signature", signature);
+    form.append("data_type", dataType);
+    form.append("signature_version", "1");
+    const identifyResponse = await fetchTimeout("https://" + host + "/v1/identify", { method: "POST", body: form }, 14000);
+    if (!identifyResponse.ok) return "";
+    const result: unknown = await identifyResponse.json().catch(() => null);
+    if (!isObj(result) || !isObj(result.metadata) || !Array.isArray(result.metadata.music)) return "";
+    const music = result.metadata.music.find(isObj);
+    if (!music) return "";
+    const title = str(music.title, 150);
+    const artists = Array.isArray(music.artists)
+      ? music.artists.filter(isObj).map((artist) => str(artist.name, 100)).filter(Boolean).slice(0, 3).join(", ")
+      : "";
+    return title ? (artists ? title + " - " + artists : title) : "";
+  } catch (error) {
+    console.error("[bat-telegram-bot] acrcloud_identification_failed", {
+      reason: error instanceof Error ? error.message.slice(0, 80) : "unknown",
+    });
+    return "";
+  }
 }
 function isLyricsRequest(text: string): boolean {
   const value = text.trim().toLowerCase();
@@ -1460,11 +1534,19 @@ async function updateHandler(update: Update): Promise<void> {
     }
     const repliedAudio = isReplyToAudio(m);
     if (incomingText && repliedAudio && isLyricsRequest(incomingText)) {
-      const query = getAudioLyricsQuery(repliedAudio);
+      await tg("sendChatAction", { chat_id: m.chat.id, action: "typing" }).catch(() => undefined);
+      // Prefer audio fingerprint recognition; fall back to Telegram title/performer/filename metadata.
+      const identifiedQuery = await identifyAudioWithAcrCloud(repliedAudio);
+      const query = identifiedQuery || getAudioLyricsQuery(repliedAudio);
       if (!query) {
+        const configured = Boolean(getEnv("ACRCLOUD_HOST") && getEnv("ACRCLOUD_ACCESS_KEY") && getEnv("ACRCLOUD_ACCESS_SECRET"));
         await say(m.chat.id, t(m.from, {
-          fa: "🎵 مشخصات آهنگ از فایل قابل تشخیص نبود. نام آهنگ و خواننده را هم در همین ریپلای بنویس؛ مثلاً: متن آهنگ Starlight - Muse",
-          en: "I couldn't read the track details from the file. Include the title and artist in your reply, e.g. Lyrics Starlight - Muse.",
+          fa: configured
+            ? "🎵 نتوانستم آهنگ را از فایل تشخیص بدهم. لطفاً نسخه واضح‌تر یا کوتاه‌تری بفرست یا نام آهنگ و خواننده را بنویس."
+            : "🎵 مشخصات آهنگ در فایل نبود. برای تشخیص خودکار از روی صدا باید سرویس شناسایی موسیقی ACRCloud به کلیدهای سرور متصل شود؛ فعلاً نام آهنگ و خواننده را در ریپلای بنویس.",
+          en: configured
+            ? "I couldn't identify this audio. Try a clearer/shorter clip or include the title and artist."
+            : "The file has no track metadata. Automatic audio recognition needs ACRCloud server credentials; for now, include the title and artist in your reply.",
         }));
         return;
       }
