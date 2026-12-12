@@ -1011,6 +1011,7 @@ async function loadDashboard() {
         $("statusBannerAction").onclick=()=>openModal("settingsModal");
         return;
       }
+      $("statusBanner").classList.remove("network-warning");
       state.isLinked=Boolean(data.linked);
       state.profile=data.profile||{
         display_name:[data.telegram_user?.first_name,data.telegram_user?.last_name].filter(Boolean).join(" ")||"Telegram User",
