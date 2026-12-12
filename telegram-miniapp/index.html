@@ -28,6 +28,7 @@
       <div class="top-actions">
         <button id="themeBtn" class="icon-pill" type="button" aria-label="Change theme">🎨</button>
         <button id="langToggle" class="lang-pill" type="button">EN</button>
+        <button id="connectAccountBtn" class="btn-chip-accent header-connect-btn hidden" type="button">🔗 اتصال اکانت</button>
         <button id="settingsBtn" class="icon-pill" type="button" aria-label="Account & Settings">⚙️</button>
       </div>
     </header>
@@ -353,7 +354,7 @@
       </div>
 
       <!-- In-MiniApp Account Switcher (BatMusic App Account OR Telegram Account) -->
-      <div class="settings-section">
+      <div id="accountConnectSettingsSection" class="settings-section">
         <div id="accountSwitchTitle" class="settings-lbl">اتصال / تغییر حساب (BatMusic یا تلگرام)</div>
         <form id="settingsLinkForm" class="connect-form">
           <input id="settingsLinkCodeInput" class="field-input mono" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="کد ۶ رقمی از اپلیکیشن BatMusic">
