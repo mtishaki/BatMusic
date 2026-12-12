@@ -192,6 +192,7 @@ body.has-player .app-shell {
 }
 
 .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.header-connect-btn { height: 34px; padding: 0 10px; border-radius: 11px; font-size: 11px; white-space: nowrap; }
 .icon-pill, .lang-pill {
   height: 34px;
   border-radius: 11px;
