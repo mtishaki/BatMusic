@@ -950,40 +950,27 @@ async function lyrics(chat: number, u: User, query: string, replyToMessageId?: n
     action: "search", query: query.slice(0, 180), trackName, artistName,
   });
   const candidates = extractLyricsTracks(searchRes);
-  const sourceLinks = isObj(searchRes) && Array.isArray(searchRes.sources)
-    ? searchRes.sources.filter(isObj).filter((item) =>
-        typeof item.url === "string" && item.url.startsWith("https://www.google.com/search?")
-      ).slice(0, 10)
-    : [];
-  const sourceKeyboard = sourceLinks.map((item) => [{
-    text: str(item.name, 50) || "جست‌وجوی متن آهنگ",
-    url: str(item.url, 1000),
-  }]);
   if (!candidates.length) {
     await say(chat, t(u, {
-      fa: "در آرشیو مستقیم نتیجه‌ای پیدا نشد؛ جست‌وجو در منابع ایرانی و خارجی را از دکمه‌های زیر ادامه بده:",
-      en: "No direct catalog match was found. Continue searching Iranian and international sources below:",
-    }), sourceKeyboard, replyToMessageId);
+      fa: "🎵 متن مجاز این آهنگ در آرشیو BatMusic پیدا نشد.",
+      en: "🎵 No licensed or public-domain lyrics were found for this track.",
+    }), undefined, replyToMessageId);
     return;
   }
   const record = candidates.find((v) => Boolean(v.trackName || v.artistName)) || candidates[0];
   const foundTitle = str(record.trackName, 150) || trackName || query;
   const foundArtist = str(record.artistName, 120) || artistName;
   const lookup = (foundTitle + (foundArtist ? " " + foundArtist : "") + " lyrics").trim();
-  const searchUrl = "https://www.google.com/search?q=" + encodeURIComponent(lookup);
   try {
     const userId = await linked(u.id);
     if (userId) await awardXP(userId, "bot", "get_lyrics", 5, "get_lyrics:" + crypto.randomUUID(), 2, { query: query.slice(0,180) });
   } catch { console.error("[bat-telegram-bot] lyrics_xp_failed", { telegramUserId: u.id }); }
-  const resultKeyboard = sourceKeyboard.length
-    ? sourceKeyboard
-    : [[{ text: "🔎 جست‌وجوی متن آهنگ", url: searchUrl }]];
   await say(
     chat,
-    "🎵 <b>آهنگ پیدا شد</b>\n\n<b>" + esc(foundTitle) + "</b>" +
+    "🎵 <b>" + esc(foundTitle) + "</b>" +
       (foundArtist ? " — " + esc(foundArtist) : "") +
-      "\n\nبرای مشاهده متن، منبع دلخواهت را انتخاب کن. منابع ایرانی و بین‌المللی در فهرست زیر هستند:",
-    resultKeyboard,
+      "\n\nمتن کاملِ دارای مجوز برای این آهنگ در دسترس نیست.",
+    undefined,
     replyToMessageId,
   );
 }
