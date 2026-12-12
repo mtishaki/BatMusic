@@ -1,6 +1,6 @@
 type Obj = Record<string, unknown>;
 type Lang = "fa" | "en" | "es" | "de" | "ar";
-type User = { id: number; username?: string; first_name?: string; last_name?: string; language_code?: string };
+type User = { id: number; is_bot?: boolean; username?: string; first_name?: string; last_name?: string; language_code?: string };
 type Message = {
   message_id: number;
   chat: { id: number; type: string };
@@ -10,6 +10,7 @@ type Message = {
   audio?: { file_id: string; file_unique_id: string; duration?: number; title?: string; performer?: string; file_name?: string; mime_type?: string };
   voice?: { file_id: string; file_unique_id: string; duration?: number; mime_type?: string };
   document?: { file_id: string; file_unique_id: string; file_name?: string; mime_type?: string };
+  reply_to_message?: Message;
 };
 type Callback = { id: string; from: User; message?: Message; data?: string };
 type Update = { update_id: number; message?: Message; callback_query?: Callback };
@@ -997,6 +998,11 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
       esc(text).slice(0, 3450),
   );
 }
+function isReplyToBatMusicBot(message: Message): boolean {
+  const sender = message.reply_to_message?.from;
+  return sender?.is_bot === true && (sender.username || "").toLowerCase() === "batmusic_bot";
+}
+
 async function ai(chat: number, u: User, prompt: string): Promise<void> {
   const id = await needLink(chat, u);
   if (!id) return;
@@ -1012,11 +1018,10 @@ async function ai(chat: number, u: User, prompt: string): Promise<void> {
   }
   await tg("sendChatAction", { chat_id: chat, action: "typing" });
   const result = await callFunction("bat-ai", {
-    prompt: prompt.slice(0, 3500),
-    max_tokens: 1024,
-    provider: "auto",
-    system:
-      "You are BatAI, the music assistant inside BatMusic. Reply in the user's language. Be helpful, safe, and concise. Never claim to perform actions that were not performed.",
+    prompt: prompt.slice(0, 1200),
+    max_tokens: 256,
+    provider: "openrouter",
+    system: "You are BatAI in BatMusic. Reply in the user's language, accurately and briefly. Never claim actions you did not perform." ,
   });
   const choices = isObj(result) && Array.isArray(result.choices) ? result.choices : [];
   const first = choices[0];
@@ -1219,7 +1224,7 @@ async function savePendingReferral(telegramUserId:number, inviterProfileId:strin
     body:JSON.stringify({telegram_user_id:telegramUserId,inviter_profile_id:inviterProfileId}),
   });
 }
-async function textCommand(chat: number, chatType: string, u: User, text: string): Promise<void> {
+async function textCommand(chat: number, chatType: string, u: User, text: string, replyToBot: boolean): Promise<void> {
   // Persian Reply Keyboard labels are aliases for existing handlers in private chats only.
   if (chatType === "private" && chat === u.id) {
     switch (text.trim()) {
@@ -1242,8 +1247,10 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
   }
   const match = text.trim().match(/^\/([a-z_]+)(?:@\w+)?(?:\s+([\s\S]*))?$/i);
   if (!match) {
-    if (await linked(u.id)) await ai(chat, u, text);
-    else {
+    if (replyToBot && await linked(u.id)) await ai(chat, u, text);
+    else if (chatType === "private" && !replyToBot) {
+      await say(chat, t(u, { fa: "برای استفاده از BatAI، روی یکی از پیام‌های خود ربات ریپلای کن و سوالت را بنویس.", en: "To use BatAI, reply to one of the bot's messages and type your question." }));
+    } else if (replyToBot) {
       await say(
         chat,
         t(u, {
@@ -1318,6 +1325,10 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
       await lyrics(chat, u, arg);
       break;
     case "ai":
+      if (!replyToBot) {
+        await say(chat, t(u, { fa: "برای استفاده از هوش مصنوعی، دستور /ai را در پاسخ به یکی از پیام‌های خود ربات بفرست.", en: "Use /ai as a reply to one of this bot's messages." }));
+        return;
+      }
       await ai(chat, u, arg);
       break;
     default:
@@ -1417,7 +1428,7 @@ async function updateHandler(update: Update): Promise<void> {
       await saveAudio(m.chat.id, m.from, m);
       return;
     }
-    if (incomingText) await textCommand(m.chat.id, m.chat.type, m.from, incomingText);
+    if (incomingText) await textCommand(m.chat.id, m.chat.type, m.from, incomingText, isReplyToBatMusicBot(m));
   } catch (error) {
     const code = error instanceof Error ? error.message : "unknown";
     console.error("[bat-telegram-bot] update_failed", { updateId: update.update_id, code: code.slice(0, 80) });
