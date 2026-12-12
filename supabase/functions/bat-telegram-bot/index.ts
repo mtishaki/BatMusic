@@ -224,22 +224,27 @@ async function checkRequiredMembership(telegramUserId: number): Promise<Membersh
 async function recordTelegramBotUser(
   u: User, chatType: string, membership: MembershipResult,
 ): Promise<void> {
-  await db("telegram_bot_users?on_conflict=telegram_user_id", {
-    method: "POST",
-    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-    body: JSON.stringify({
-      telegram_user_id: u.id,
-      telegram_username: u.username || null,
-      first_name: str(u.first_name, 128) || null,
-      last_name: str(u.last_name, 128) || null,
-      language_code: str(u.language_code, 16) || null,
-      last_seen_at: new Date().toISOString(),
-      last_chat_type: chatType,
-      is_member_plylistbluee: membership.first,
-      is_member_metyart: membership.second,
-      updated_at: new Date().toISOString(),
-    }),
-  });
+  try {
+    await db("telegram_bot_users?on_conflict=telegram_user_id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({
+        telegram_user_id: u.id,
+        telegram_username: u.username || null,
+        first_name: str(u.first_name, 128) || null,
+        last_name: str(u.last_name, 128) || null,
+        language_code: str(u.language_code, 16) || null,
+        last_seen_at: new Date().toISOString(),
+        last_chat_type: chatType,
+        is_member_plylistbluee: membership.first,
+        is_member_metyart: membership.second,
+        updated_at: new Date().toISOString(),
+      }),
+    });
+  } catch {
+    // User analytics must never block the membership gate or existing bot commands.
+    console.error("[bat-telegram-bot] user_registry_write_failed", { telegramUserId: u.id });
+  }
 }
 
 async function sendMembershipPrompt(chat: number, u: User, unavailable = false): Promise<void> {
