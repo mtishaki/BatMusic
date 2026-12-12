@@ -1555,13 +1555,18 @@ async function updateHandler(update: Update): Promise<void> {
     }
     const m = update.message;
     if (!m?.from) return;
-    const membership = await checkRequiredMembership(m.from.id);
-    await recordTelegramBotUser(m.from, m.chat.type, membership);
-    if (!membership.ok) {
-      await sendMembershipPrompt(m.chat.id, m.from, membership.unavailable);
-      return;
-    }
     const incomingText = m.text || m.caption || "";
+    // Enforce channel membership only when the user explicitly replies to BatMusic.
+    // Ordinary group messages must never trigger membership checks or join prompts.
+    const isBotReply = isReplyToBatMusicBot(m);
+    if (isBotReply) {
+      const membership = await checkRequiredMembership(m.from.id);
+      await recordTelegramBotUser(m.from, m.chat.type, membership);
+      if (!membership.ok) {
+        await sendMembershipPrompt(m.chat.id, m.from, membership.unavailable);
+        return;
+      }
+    }
     await ensureAutomaticTelegramAccount(m.chat.id, m.chat.type, m.from, incomingText);
     if (m.audio || m.voice || m.document) {
       await saveAudio(m.chat.id, m.from, m);
@@ -1588,7 +1593,7 @@ async function updateHandler(update: Update): Promise<void> {
       await lyrics(m.chat.id, m.from, query, m.message_id);
       return;
     }
-    if (incomingText) await textCommand(m.chat.id, m.chat.type, m.from, incomingText, isReplyToBatMusicBot(m));
+    if (incomingText) await textCommand(m.chat.id, m.chat.type, m.from, incomingText, isBotReply);
   } catch (error) {
     const code = error instanceof Error ? error.message : "unknown";
     console.error("[bat-telegram-bot] update_failed", { updateId: update.update_id, code: code.slice(0, 80) });
