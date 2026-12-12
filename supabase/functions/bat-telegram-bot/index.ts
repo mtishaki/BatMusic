@@ -1638,7 +1638,7 @@ function encodeBase64Url(value:string):string{
   const bytes=new TextEncoder().encode(value);
   let binary="";
   for(const byte of bytes)binary+=String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/g,"");
+  return btoa(binary).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
 }
 function decodeBase64Url(value:string):string{
   const normalized=value.replace(/-/g,"+").replace(/_/g,"/");
@@ -1678,7 +1678,7 @@ async function serveTelegramStream(ticket:string,rangeHeader:string|null):Promis
     const fileInfo=await tg("getFile",{file_id:fileId});
     if(!isObj(fileInfo)||!str(fileInfo.file_path,1024))return response({ok:false,error:"telegram_file_unavailable"},502);
     const headers:HeadersInit={};
-    if(rangeHeader&&/^bytes=\\d*-\\d*(,bytes=\\d*-\\d*)*$/.test(rangeHeader))headers["Range"]=rangeHeader;
+    if(rangeHeader&&/^bytes=\d*-\d*(,bytes=\d*-\d*)*$/.test(rangeHeader))headers["Range"]=rangeHeader;
     const upstream=await fetchTimeout("https://api.telegram.org/file/bot"+TOKEN+"/"+str(fileInfo.file_path,1024),{headers},12000);
     if(!upstream.ok&&upstream.status!==206)return response({ok:false,error:"stream_unavailable"},502);
     const outHeaders=new Headers({
