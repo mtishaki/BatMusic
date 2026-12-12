@@ -128,10 +128,10 @@
       aiModeAnalyze: "🎧 تحلیل",
       aiModeMood: "🎭 حال‌وهوا",
       lyricsTitle: "جستجوی متن آهنگ (BatLyrics)",
-      lyricsDesc: "نام خواننده و عنوان آهنگ را وارد کن.",
+      lyricsDesc: "نام آهنگ و خواننده را وارد کن تا منابع ایرانی و خارجی هم‌زمان جست‌وجو شوند.",
       lyricsArtistPh: "نام خواننده (مثلاً: شادمهر عقیلی)",
       lyricsSongPh: "نام آهنگ (مثلاً: تقدیر)",
-      lyricsBtn: "🔍 دریافت متن آهنگ",
+      lyricsBtn: "🔍 جست‌وجو در منابع",
       copy: "کپی",
       copied: "کپی شد!",
       shopBalLabel: "موجودی قابل خرج",
@@ -227,10 +227,10 @@
       aiModeAnalyze: "🎧 Analyze",
       aiModeMood: "🎭 Mood",
       lyricsTitle: "BatLyrics Finder",
-      lyricsDesc: "Enter artist and song title to fetch full lyrics.",
+      lyricsDesc: "Enter a song and artist to search Iranian and international sources.",
       lyricsArtistPh: "Artist (e.g., Arctic Monkeys)",
       lyricsSongPh: "Song title (e.g., 505)",
-      lyricsBtn: "🔍 Find Lyrics",
+      lyricsBtn: "🔍 Search Sources",
       copy: "Copy",
       copied: "Copied!",
       shopBalLabel: "Spendable Balance",
@@ -568,7 +568,6 @@
     $("lyricsArtist").placeholder = d.lyricsArtistPh;
     $("lyricsSong").placeholder = d.lyricsSongPh;
     $("lyricsSearchBtn").textContent = d.lyricsBtn;
-    $("copyLyricsBtn").textContent = d.copy;
 
     $("shopBalLabel").textContent = d.shopBalLabel;
     $("shopClaimShortcut").textContent = d.shopDaily;
@@ -1732,9 +1731,11 @@
     const btn = $("lyricsSearchBtn");
     btn.disabled = true;
     const box = $("lyricsResultBox");
+    const sourceBox = $("lyricsSources");
     box.classList.remove("hidden");
     $("lyricsResultTitle").textContent = [artist, song].join(" — ");
     $("lyricsResultText").textContent = "⏳ ...";
+    sourceBox.textContent = "";
     if (!state.isTelegram || !state.isLinked) {
       $("lyricsResultText").textContent =
         state.lang === "fa" ? "ابتدا اکانت BatMusic را متصل کن." : "Connect your BatMusic account first.";
@@ -1743,7 +1744,24 @@
     }
     try {
       const r = await callMiniApi("get_lyrics", { artist, title: song });
-      $("lyricsResultText").textContent = r.lyrics || (state.lang === "fa" ? "متن آهنگ پیدا نشد." : "Lyrics not found.");
+      $("lyricsResultText").textContent = r.lyrics || (state.lang === "fa" ? "منبعی پیدا نشد." : "No sources found.");
+      const sources = Array.isArray(r.sources) ? r.sources : [];
+      for (const source of sources) {
+        const url = String(source?.url || "");
+        if (!url.startsWith("https://www.google.com/search?")) continue;
+        const link = document.createElement("a");
+        link.className = "lyrics-source-link";
+        link.href = url;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = String(source.name || "Search source");
+        sourceBox.appendChild(link);
+      }
+      if (!sourceBox.childElementCount) {
+        $("lyricsResultText").textContent = state.lang === "fa"
+          ? "نتیجه مستقیمی پیدا نشد؛ دوباره با نام دقیق‌تر امتحان کن."
+          : "No direct result. Try a more exact title.";
+      }
       if (Number(r.xp_awarded) > 0) {
         showToast(`+${r.xp_awarded} XP`);
         await loadDashboard();
@@ -2222,10 +2240,6 @@
     void submitAiPrompt();
   };
   $("lyricsForm").onsubmit = (e) => void searchLyrics(e);
-  $("copyLyricsBtn").onclick = () => {
-    navigator.clipboard?.writeText($("lyricsResultText").textContent || "");
-    showToast(t().copied);
-  };
 
   document.querySelectorAll(".copy-cmd").forEach((b) => {
     b.onclick = () => {
