@@ -293,7 +293,7 @@ function buildMainReplyKeyboard(): Obj {
     one_time_keyboard: false,
   };
 }
-async function say(chat: number, text: string, keyboard?: unknown[][]): Promise<void> {
+async function say(chat: number, text: string, keyboard?: unknown[][], replyToMessageId?: number): Promise<void> {
   const p: Obj = {
     chat_id: chat,
     text: text.slice(0, 3900),
@@ -301,6 +301,10 @@ async function say(chat: number, text: string, keyboard?: unknown[][]): Promise<
     disable_web_page_preview: true,
   };
   if (keyboard) p.reply_markup = { inline_keyboard: keyboard };
+  if (Number.isSafeInteger(replyToMessageId) && Number(replyToMessageId) > 0) {
+    p.reply_to_message_id = replyToMessageId;
+    p.allow_sending_without_reply = true;
+  }
   await tg("sendMessage", p);
 }
 async function configureMiniAppMenuButton(chat: number): Promise<void> {
@@ -934,7 +938,7 @@ function extractLyricsTracks(result: unknown): Obj[] {
   if (isObj(result.track)) return [result.track];
   return [];
 }
-async function lyrics(chat: number, u: User, query: string): Promise<void> {
+async function lyrics(chat: number, u: User, query: string, replyToMessageId?: number): Promise<void> {
   if (!query) {
     await say(chat, t(u, { fa: "مثال: /lyrics Starlight - Muse", en: "Example: /lyrics Starlight - Muse" }));
     return;
@@ -959,7 +963,7 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
     await say(chat, t(u, {
       fa: "در آرشیو مستقیم نتیجه‌ای پیدا نشد؛ جست‌وجو در منابع ایرانی و خارجی را از دکمه‌های زیر ادامه بده:",
       en: "No direct catalog match was found. Continue searching Iranian and international sources below:",
-    }), sourceKeyboard);
+    }), sourceKeyboard, replyToMessageId);
     return;
   }
   const record = candidates.find((v) => Boolean(v.trackName || v.artistName)) || candidates[0];
@@ -980,6 +984,7 @@ async function lyrics(chat: number, u: User, query: string): Promise<void> {
       (foundArtist ? " — " + esc(foundArtist) : "") +
       "\n\nبرای مشاهده متن، منبع دلخواهت را انتخاب کن. منابع ایرانی و بین‌المللی در فهرست زیر هستند:",
     resultKeyboard,
+    replyToMessageId,
   );
 }
 function isReplyToAudio(message: Message): Message | null {
@@ -1511,7 +1516,7 @@ async function updateHandler(update: Update): Promise<void> {
       return;
     }
     const repliedAudio = isReplyToAudio(m);
-    if (repliedAudio) {
+    if (repliedAudio && isLyricsRequest(incomingText)) {
       await tg("sendChatAction", { chat_id: m.chat.id, action: "typing" }).catch(() => undefined);
       // Prefer audio fingerprint recognition; fall back to Telegram title/performer/filename metadata.
       const identifiedQuery = await identifyAudioWithAcrCloud(repliedAudio);
@@ -1528,7 +1533,7 @@ async function updateHandler(update: Update): Promise<void> {
         }));
         return;
       }
-      await lyrics(m.chat.id, m.from, query);
+      await lyrics(m.chat.id, m.from, query, m.message_id);
       return;
     }
     if (incomingText) await textCommand(m.chat.id, m.chat.type, m.from, incomingText, isReplyToBatMusicBot(m));
