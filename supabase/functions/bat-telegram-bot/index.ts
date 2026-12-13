@@ -1952,8 +1952,17 @@ async function miniAppPlayTrack(telegramUserId: number, body: Obj): Promise<Obj>
 async function miniAppAskAi(userId: string, body: Obj): Promise<Obj> {
   const prompt=str(body.prompt,3500);
   if(prompt.length<4) return {ok:false,reason:"prompt_too_short"};
-  const result=await callFunction("bat-ai",{prompt,max_tokens:1024,provider:"auto",
-    system:"You are BatAI, the music assistant inside BatMusic. Reply in the user's language. Be helpful, safe, and concise. Never claim to perform actions that were not performed."});
+  const mode=str(body.mode,16).toLowerCase();
+  const modeHints:Record<string,string>={
+    playlist:" The user wants a playlist: answer with a short numbered list of songs (title - artist) and one line on why they fit.",
+    analyze:" The user wants a music analysis: discuss structure, instrumentation, mood and lyrical themes briefly, without quoting lyrics.",
+    mood:" The user describes a mood: suggest a few fitting songs or genres and explain the match in one or two sentences.",
+  };
+  const history=(Array.isArray(body.history)?body.history:[]).filter(isObj).slice(-6)
+    .map(m=>(str(m.role,8)==="user"?"User: ":"BatAI: ")+str(m.text,500)).filter(line=>line.length>8);
+  const fullPrompt=str((history.length?"Previous conversation:\n"+history.join("\n")+"\n\nUser: ":"")+prompt,4000);
+  const result=await callFunction("bat-ai",{prompt:fullPrompt,max_tokens:1024,provider:"auto",
+    system:"You are BatAI, the music assistant inside BatMusic. Reply in the user's language. Be helpful, safe, and concise. Never claim to perform actions that were not performed."+(modeHints[mode]||"")});
   let reply="";
   if(isObj(result)){
     const choices=Array.isArray(result.choices)?result.choices:[];
@@ -2153,14 +2162,18 @@ async function miniAppShop(telegramUserId:number, knownUserId?:string):Promise<O
   return {ok:true,shop,owned_themes:["violet",...shop.filter(x=>x.category==="theme"&&x.owned).map(x=>str(x.id,128))],owned_badges:shop.filter(x=>x.category==="badge"&&x.owned).map(x=>str(x.id,128))};
 }
 async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string):Promise<Obj>{
-  const userId=knownUserId||await linked(telegramUserId);if(!userId)return {ok:false,reason:"not_linked"};
-  const [profileRows,settingRows,telegramRows]=await Promise.all([
+  // The ranking is public to every verified Telegram user (it already is for linked users); an unlinked
+  // visitor simply has no "my_rank". Previously unlinked users got "not_linked" and an empty board.
+  const userId=knownUserId||await linked(telegramUserId)||"";
+  const [profileRows,hiddenRows,telegramRows]=await Promise.all([
     db("profiles?select=id,username,display_name,avatar_url,level,xp_total,xp,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000"),
-    db("user_settings?select=user_id,leaderboard_visibility&limit=2000").catch(()=>[]),
-    db("telegram_accounts?select=user_id&limit=2000").catch(()=>[]),
+    // Only the (few) users who opted OUT are needed. The old query fetched the first 2000 settings rows,
+    // so with >2000 users an opted-out player beyond that window would have been shown publicly.
+    db("user_settings?select=user_id&leaderboard_visibility=eq.false&limit=5000").catch(()=>[]),
+    db("telegram_accounts?select=user_id&limit=5000").catch(()=>[]),
   ]);
   const visibility=new Map<string,boolean>();
-  if(Array.isArray(settingRows))for(const row of settingRows.filter(isObj))visibility.set(str(row.user_id,64),row.leaderboard_visibility!==false);
+  if(Array.isArray(hiddenRows))for(const row of hiddenRows.filter(isObj))visibility.set(str(row.user_id,64),false);
   const telegramLinked=new Set<string>();
   if(Array.isArray(telegramRows))for(const row of telegramRows.filter(isObj))telegramLinked.add(str(row.user_id,64));
   const visible=(Array.isArray(profileRows)?profileRows:[]).filter(isObj)
@@ -2182,7 +2195,8 @@ async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string):Pr
   });
   leaderboard.sort((a,b)=>b.xp_total-a.xp_total||a.id.localeCompare(b.id));
   leaderboard.forEach((entry,index)=>entry.rank=index+1);
-  return {ok:true,leaderboard,total_players:leaderboard.length};
+  const mine=userId?leaderboard.find(entry=>entry.id===userId):undefined;
+  return {ok:true,leaderboard,total_players:leaderboard.length,my_rank:mine?mine.rank:null,updated_at:new Date().toISOString()};
 }
 
 async function handleMiniAppRequest(body: Obj): Promise<Response> {
