@@ -161,6 +161,17 @@ async function dbCount(path:string):Promise<number>{
   const total=Number(range.split("/")[1]);
   return Number.isFinite(total)?total:0;
 }
+// Fetch every matching row in stable pages. Privacy settings must never be truncated by LIMIT.
+async function dbAll(path:string,pageSize=1000):Promise<unknown[]>{
+  const rows:unknown[]=[];
+  for(let offset=0;;offset+=pageSize){
+    const page=await db(path,{headers:{Range:`${offset}-${offset+pageSize-1}`}});
+    if(!Array.isArray(page)) throw new Error("database_page_invalid");
+    rows.push(...page);
+    if(page.length<pageSize) break;
+  }
+  return rows;
+}
 async function rpc(name: string, args: Obj): Promise<unknown> {
   return await db("rpc/" + name, { method: "POST", body: JSON.stringify(args) });
 }
@@ -2162,32 +2173,50 @@ async function miniAppShop(telegramUserId:number, knownUserId?:string):Promise<O
   });
   return {ok:true,shop,owned_themes:["violet",...shop.filter(x=>x.category==="theme"&&x.owned).map(x=>str(x.id,128))],owned_badges:shop.filter(x=>x.category==="badge"&&x.owned).map(x=>str(x.id,128))};
 }
-async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string):Promise<Obj>{
-  // The ranking is public to every verified Telegram user (it already is for linked users); an unlinked
-  // visitor simply has no "my_rank". Previously unlinked users got "not_linked" and an empty board.
+async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string, requestedPeriod?:string):Promise<Obj>{
+  const period = requestedPeriod === "week" || requestedPeriod === "month" ? requestedPeriod : "all";
   const userId=knownUserId||await linked(telegramUserId)||"";
-  const [profileRows,hiddenRows,telegramRows]=await Promise.all([
-    db("profiles?select=id,username,display_name,avatar_url,level,xp_total,xp,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000"),
-    // Only the (few) users who opted OUT are needed. The old query fetched the first 2000 settings rows,
-    // so with >2000 users an opted-out player beyond that window would have been shown publicly.
-    db("user_settings?select=user_id&leaderboard_visibility=eq.false&limit=5000").catch(()=>[]),
-    db("telegram_accounts?select=user_id&limit=5000").catch(()=>[]),
-  ]);
-  const visibility=new Map<string,boolean>();
-  if(Array.isArray(hiddenRows))for(const row of hiddenRows.filter(isObj))visibility.set(str(row.user_id,64),false);
+  const hiddenRows=await dbAll("user_settings?select=user_id&leaderboard_visibility=eq.false&order=user_id.asc");
+  const hiddenIds=new Set(hiddenRows.filter(isObj).map(row=>str(row.user_id,64)));
+  let profileRows:unknown[]=[];
+  const periodTotals=new Map<string,number>();
+  if(period==="all"){
+    // Keep the all-time query, ordering and 1000-player cap unchanged.
+    const rows=await db("profiles?select=id,username,display_name,avatar_url,level,xp_total,x,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000");
+    profileRows=Array.isArray(rows)?rows.filter(isObj):[];
+  }else{
+    const totals=await dbAll("xp_leaderboard_periods?select=user_id,xp_total&period=eq."+period+"&order=xp_total.desc,user_id.asc");
+    const candidates=totals.filter(isObj)
+      .filter(row=>!hiddenIds.has(str(row.user_id,64)))
+      .filter(row=>isUuid(str(row.user_id,64))).slice(0,1000);
+    for(const row of candidates) periodTotals.set(str(row.user_id,64),num(row.xp_total,0));
+    const ids=candidates.map(row=>str(row.user_id,64));
+    for(let i=0;i<ids.length;i+=100){
+      const chunk=ids.slice(i,i+100);
+      const rows=await db("profiles?select=id,username,display_name,avatar_url,level,xp_total,x,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&id=in."+encodeURIComponent("("+chunk.join(",")+")")+"&limit=100");
+      if(Array.isArray(rows))profileRows.push(...rows.filter(isObj));
+    }
+  }
+  const visible=profileRows.filter(isObj).filter(entry=>!hiddenIds.has(str(entry.id,64)));
+  const ids=visible.map(entry=>str(entry.id,64)).filter(isUuid);
   const telegramLinked=new Set<string>();
-  if(Array.isArray(telegramRows))for(const row of telegramRows.filter(isObj))telegramLinked.add(str(row.user_id,64));
-  const visible=(Array.isArray(profileRows)?profileRows:[]).filter(isObj)
-    .filter(entry=>visibility.get(str(entry.id,64))!==false);
+  for(let i=0;i<ids.length;i+=100){
+    const chunk=ids.slice(i,i+100);
+    if(!chunk.length)continue;
+    const rows=await db("telegram_accounts?select=user_id&user_id=in."+encodeURIComponent("("+chunk.join(",")+")")+"&limit=100");
+    if(Array.isArray(rows))for(const row of rows.filter(isObj))telegramLinked.add(str(row.user_id,64));
+  }
   const leaderboard=visible.map(entry=>{
     const id=str(entry.id,64),expiry=str(entry.vip_expires_at||entry.subscription_expires_at);
+    const lifetimeXp=num(entry.xp_total,num(entry.xp));
+    const rankedXp=period==="all"?lifetimeXp:(periodTotals.get(id)||0);
     const vipActive=entry.is_vip===true&&(!expiry||Date.parse(expiry)>Date.now());
     const linkedToTelegram=telegramLinked.has(id);
     return {
       id,username:str(entry.username,64),
       display_name:str(entry.display_name||entry.username||"BatMusic User",80),
       avatar_url:str(entry.avatar_url,1000),level:num(entry.level,1),
-      xp_total:num(entry.xp_total,num(entry.xp)),is_vip:vipActive,
+      xp_total:rankedXp,lifetime_xp_total:lifetimeXp,is_vip:vipActive,
       vip_expires_at:expiry||null,equipped_badge:entry.equipped_badge||null,
       is_telegram_linked:linkedToTelegram,
       platforms:linkedToTelegram?["BatMusic","Telegram"]:["BatMusic"],
@@ -2267,7 +2296,7 @@ async function handleMiniAppRequest(body: Obj): Promise<Response> {
       case "xp_history": return response(await miniAppXpHistory(telegramUser.id));
       case "tracks": return response(await miniAppTracks(telegramUser.id));
       case "shop": return response(await miniAppShop(telegramUser.id));
-      case "leaderboard": return response(await miniAppLeaderboard(telegramUser.id));
+      case "leaderboard": return response(await miniAppLeaderboard(telegramUser.id,undefined,str(body.period,16)));
       default:return response({ok:false,error:"unsupported_miniapp_action"},400);
     }
   }catch(error){
