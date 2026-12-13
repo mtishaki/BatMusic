@@ -505,8 +505,8 @@ async function help(chat: number, u?: User): Promise<void> {
   await say(
     chat,
     t(u, {
-      fa: "<b>دستورات BatMusic</b>\n/start — شروع و انتخاب زبان\n/lang — تغییر زبان\n/link کد — اتصال حساب\n/register — ساخت حساب\n/credentials — ایمیل ورود\n/reset_password — بازنشانی رمز\n/unlink — قطع اتصال\n/profile — پروفایل\n/xp — امتیاز\n/streak — استمرار روزانه\n/gift — هدیه روزانه\n/premium — اشتراک\n/shop — فروشگاه\n/leaderboard — برترین‌ها\n/tracks — کتابخانه\n/search نام — جستجو\n/play شناسه — ارسال آهنگ\n/lyrics آهنگ - خواننده — متن آهنگ\n/ai پرسش — فقط در پاسخ به پیام ربات",
-      en: "<b>BatMusic commands</b>\n/start — Start & language\n/lang — Change language\n/link code — Link account\n/register — Create account\n/credentials — Login email\n/reset_password — Reset password\n/unlink — Unlink\n/profile — Profile\n/xp — XP\n/streak — Daily streak\n/gift — Daily gift\n/premium — Premium\n/shop — Shop\n/leaderboard — Leaderboard\n/tracks — Library\n/search name — Search\n/play ID — Send track\n/lyrics song - artist — Lyrics\n/ai prompt — only as a reply to the bot",
+      fa: "<b>دستورات BatMusic</b>\n/start — شروع و انتخاب زبان\n/lang — تغییر زبان\n/link کد — اتصال حساب\n/register — ساخت حساب\n/credentials — ایمیل ورود\n/reset_password — بازنشانی رمز\n/unlink — قطع اتصال\n/profile — پروفایل\n/xp — امتیاز\n/streak — استمرار روزانه\n/gift — هدیه روزانه\n/premium — اشتراک\n/shop — فروشگاه\n/leaderboard — برترین‌ها\n/tracks — کتابخانه\n/search نام — جستجو\n/play شناسه — ارسال آهنگ\n/lyrics آهنگ - خواننده — متن آهنگ\nساخت متن — ثبت متن آهنگ (در ریپلای آهنگ)\n/ai پرسش — فقط در پاسخ به پیام ربات",
+      en: "<b>BatMusic commands</b>\n/start — Start & language\n/lang — Change language\n/link code — Link account\n/register — Create account\n/credentials — Login email\n/reset_password — Reset password\n/unlink — Unlink\n/profile — Profile\n/xp — XP\n/streak — Daily streak\n/gift — Daily gift\n/premium — Premium\n/shop — Shop\n/leaderboard — Leaderboard\n/tracks — Library\n/search name — Search\n/play ID — Send track\n/lyrics song - artist — Lyrics\n/submitlyrics — submit lyrics (reply to audio)\n/ai prompt — only as a reply to the bot",
       es: "<b>Comandos de BatMusic</b>\n/start — Inicio e idioma\n/lang — Cambiar idioma\n/link código — Vincular cuenta\n/unlink — Desvincular\n/profile — Perfil\n/xp — XP\n/streak — Racha diaria\n/gift — Regalo diario\n/premium — Premium\n/shop — Tienda\n/leaderboard — Ranking\n/tracks — Biblioteca\n/search nombre — Buscar\n/play ID — Enviar pista\n/lyrics canción - artista — Letra\n/ai consulta — Asistente IA",
       de: "<b>BatMusic-Befehle</b>\n/start — Start & Sprache\n/lang — Sprache ändern\n/link code — Konto verknüpfen\n/unlink — Trennen\n/profile — Profil\n/xp — XP\n/streak — Tages-Serie\n/gift — Tagesgeschenk\n/premium — Premium\n/shop — Shop\n/leaderboard — Bestenliste\n/tracks — Bibliothek\n/search name — Suchen\n/play ID — Song senden\n/lyrics song - artist — Songtext\n/ai frage — KI-Assistent",
       ar: "<b>أوامر BatMusic</b>\n/start — البدء واللغة\n/lang — تغيير اللغة\n/link رمز — ربط الحساب\n/unlink — إلغاء الربط\n/profile — الملف الشخصي\n/xp — نقاط XP\n/streak — السلسلة اليومية\n/gift — الهدية اليومية\n/premium — اشتراك\n/shop — المتجر\n/leaderboard — المتصدرون\n/tracks — المكتبة\n/search اسم — بحث\n/play معرف — إرسال أغنية\n/lyrics أغنية - فنان — كلمات\n/ai سؤال — مساعد ذكي",
@@ -995,9 +995,122 @@ async function sendLyricsGoogleFallback(
   }]], replyToMessageId);
 }
 
+
+function normalizeLyricsKey(value: string): string {
+  return value.normalize("NFKC").toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, "").slice(0, 180);
+}
+function lyricsTrackSignature(title: string, artist: string): string {
+  return normalizeLyricsKey(title) + ":" + normalizeLyricsKey(artist);
+}
+function isLyricsSubmissionCommand(value: string): boolean {
+  return /^(?:ساخت\s+متن|ساخت_متن|\/ساخت_متن(?:@\w+)?|\/submitlyrics(?:@\w+)?)$/i.test(value.trim());
+}
+async function beginLyricsSubmission(chat: number, u: User, audio: Message, commandText: string): Promise<void> {
+  let details = commandText.trim()
+    .replace(/^\/ساخت_متن(?:@\w+)?/i, "")
+    .replace(/^\/submitlyrics(?:@\w+)?/i, "")
+    .replace(/^ساخت\s+متن/i, "")
+    .trim();
+  if (!details) {
+    details = getAudioLyricsQuery(audio);
+    if (!details) details = await identifyAudioWithAcrCloud(audio).catch(() => "");
+  }
+  const parts = details.split(/\s+-\s+|\s+از\s+/);
+  const trackTitle = str(parts[0], 180);
+  const artistName = str(parts.slice(1).join(" "), 140);
+  if (!trackTitle) {
+    await say(chat, t(u, {
+      fa: "🎵 نام آهنگ مشخص نشد. دوباره روی فایل آهنگ ریپلای کن و بنویس: <code>ساخت متن نام آهنگ - نام خواننده</code>",
+      en: "I couldn't identify the track. Reply to the audio with: <code>/submitlyrics Track name - Artist</code>",
+    }));
+    return;
+  }
+  await db("lyrics_submission_sessions?on_conflict=telegram_user_id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+    body: JSON.stringify({
+      telegram_user_id: u.id, chat_id: chat, track_title: trackTitle,
+      artist_name: artistName, expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    }),
+  });
+  await say(chat, t(u, {
+    fa: "📝 <b>ثبت متن آهنگ</b>\nآهنگ: <b>" + esc(trackTitle) + (artistName ? " — " + esc(artistName) : "") + "</b>\n\nحالا متن آهنگ را در یک پیام جداگانه بفرست. تا ۱۵ دقیقه فرصت داری. متن پس از ارسال برای بررسی مدیر ذخیره می‌شود.",
+    en: "📝 <b>Submit lyrics</b>\nTrack: <b>" + esc(trackTitle) + (artistName ? " — " + esc(artistName) : "") + "</b>\n\nSend the lyrics in your next message within 15 minutes. The submission will be stored as pending review.",
+  }));
+}
+async function collectLyricsSubmission(chat: number, u: User, textValue: string): Promise<boolean> {
+  const rows = await db(
+    "lyrics_submission_sessions?select=telegram_user_id,chat_id,track_title,artist_name,expires_at&telegram_user_id=eq." +
+    u.id + "&chat_id=eq." + chat + "&expires_at=gt." + encodeURIComponent(new Date().toISOString()) + "&limit=1",
+  );
+  if (!Array.isArray(rows) || !rows.length || !isObj(rows[0])) return false;
+  const value = textValue.trim();
+  if (/^(لغو|cancel)$/i.test(value)) {
+    await db("lyrics_submission_sessions?telegram_user_id=eq." + u.id, { method: "DELETE" });
+    await say(chat, t(u, { fa: "ثبت متن لغو شد.", en: "Lyrics submission cancelled." }));
+    return true;
+  }
+  if (value.length < 20) {
+    await say(chat, t(u, { fa: "متن خیلی کوتاه است. متن کامل‌تری بفرست یا «لغو» را ارسال کن.", en: "That text is too short. Send a longer text or type “cancel”." }));
+    return true;
+  }
+  if (value.length > 8000) {
+    await say(chat, t(u, { fa: "متن بیش از حد طولانی است. لطفاً آن را در حداکثر ۸۰۰۰ نویسه بفرست.", en: "The text is too long. Please keep it under 8,000 characters." }));
+    return true;
+  }
+  const session = rows[0];
+  const title = str(session.track_title, 180);
+  const artist = str(session.artist_name, 140);
+  const signature = lyricsTrackSignature(title, artist);
+  const approved = await db("community_lyrics?select=id&track_signature=eq." +
+    encodeURIComponent(signature) + "&status=eq.approved&limit=1");
+  if (Array.isArray(approved) && approved.length) {
+    await db("lyrics_submission_sessions?telegram_user_id=eq." + u.id, { method: "DELETE" });
+    await say(chat, t(u, { fa: "✅ برای این آهنگ از قبل متن تأییدشده در مخزن BatMusic وجود دارد.", en: "An approved lyrics entry for this track already exists." }));
+    return true;
+  }
+  await db("community_lyrics", {
+    method: "POST", headers: { Prefer: "return=minimal" },
+    body: JSON.stringify({
+      track_signature: signature, track_title: title, artist_name: artist,
+      lyrics_text: value, status: "pending", submitted_by_telegram_id: u.id,
+      submitted_by_username: u.username || null,
+    }),
+  });
+  await db("lyrics_submission_sessions?telegram_user_id=eq." + u.id, { method: "DELETE" });
+  await say(chat, t(u, {
+    fa: "✅ متن آهنگ در سرور ذخیره شد و در انتظار بررسی مدیر است. بعد از تأیید، در جست‌وجوی متن آهنگ برای کاربران نمایش داده می‌شود.",
+    en: "✅ Lyrics saved on the server and queued for moderator review. Once approved, they will appear in lyrics searches.",
+  }));
+  return true;
+}
+async function findApprovedCommunityLyrics(query: string): Promise<Obj | null> {
+  const parts = query.split(/\s+-\s+|\s+از\s+/);
+  const title = str(parts[0], 180);
+  const artist = str(parts.slice(1).join(" "), 140);
+  if (!title) return null;
+  const signature = lyricsTrackSignature(title, artist);
+  const rows = await db("community_lyrics?select=track_title,artist_name,lyrics_text&track_signature=eq." +
+    encodeURIComponent(signature) + "&status=eq.approved&limit=1");
+  return Array.isArray(rows) && rows.length && isObj(rows[0]) ? rows[0] : null;
+}
+
 async function lyrics(chat: number, u: User, query: string, replyToMessageId?: number): Promise<void> {
   if (!query) {
     await say(chat, t(u, { fa: "مثال: /lyrics نام آهنگ - نام خواننده", en: "Example: /lyrics Track name - Artist" }));
+    return;
+  }
+  const communityEntry = await findApprovedCommunityLyrics(query);
+  if (communityEntry) {
+    const communityText = String(communityEntry.lyrics_text || "");
+    const chunks = splitEscapedLyrics(communityText);
+    const communityTitle = str(communityEntry.track_title, 180) || query;
+    const communityArtist = str(communityEntry.artist_name, 140);
+    const heading = "🎵 <b>" + esc(communityTitle) + "</b>" +
+      (communityArtist ? " — " + esc(communityArtist) : "") + "\\n<i>متن ثبت‌شده در مخزن BatMusic</i>\\n\\n";
+    for (let i = 0; i < chunks.length; i++) {
+      await say(chat, (i === 0 ? heading : "") + chunks[i], undefined, i === 0 ? replyToMessageId : undefined);
+    }
     return;
   }
   const parts = query.split(/\\s+-\\s+|\\s+از\\s+/);
@@ -1593,6 +1706,20 @@ async function updateHandler(update: Update): Promise<void> {
     await ensureAutomaticTelegramAccount(m.chat.id, m.chat.type, m.from, incomingText);
     if (m.audio || m.voice || m.document) {
       await saveAudio(m.chat.id, m.from, m);
+      return;
+    }
+    if (incomingText && !isLyricsSubmissionCommand(incomingText) &&
+        await collectLyricsSubmission(m.chat.id, m.from, incomingText)) return;
+    if (isLyricsSubmissionCommand(incomingText)) {
+      const submissionAudio = isReplyToAudio(m);
+      if (!submissionAudio) {
+        await say(m.chat.id, t(m.from, {
+          fa: "برای ساخت متن، روی پیام آهنگ ریپلای کن و بنویس: <code>ساخت متن</code>",
+          en: "Reply to an audio message and send <code>/submitlyrics</code>.",
+        }));
+      } else {
+        await beginLyricsSubmission(m.chat.id, m.from, submissionAudio, incomingText);
+      }
       return;
     }
     const repliedAudio = isReplyToAudio(m);
