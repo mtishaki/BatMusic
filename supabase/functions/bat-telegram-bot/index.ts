@@ -1107,13 +1107,13 @@ async function lyrics(chat: number, u: User, query: string, replyToMessageId?: n
     const communityTitle = str(communityEntry.track_title, 180) || query;
     const communityArtist = str(communityEntry.artist_name, 140);
     const heading = "🎵 <b>" + esc(communityTitle) + "</b>" +
-      (communityArtist ? " — " + esc(communityArtist) : "") + "\\n<i>متن ثبت‌شده در مخزن BatMusic</i>\\n\\n";
+      (communityArtist ? " — " + esc(communityArtist) : "") + "\n<i>متن ثبت‌شده در مخزن BatMusic</i>\n\n";
     for (let i = 0; i < chunks.length; i++) {
       await say(chat, (i === 0 ? heading : "") + chunks[i], undefined, i === 0 ? replyToMessageId : undefined);
     }
     return;
   }
-  const parts = query.split(/\\s+-\\s+|\\s+از\\s+/);
+  const parts = query.split(/\s+-\s+|\s+از\s+/);
   const trackName = str(parts[0], 120);
   const artistName = parts.length > 1 ? str(parts.slice(1).join(" "), 120) : "";
   const searchRes = await callFunction("bat-lyrics", {
