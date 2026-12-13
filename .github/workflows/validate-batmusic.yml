@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - "supabase/functions/bat-telegram-bot/**"
+      - "supabase/functions/bat-ai/**"
       - "telegram-miniapp/**"
       - ".github/workflows/validate-batmusic.yml"
   pull_request:
@@ -33,4 +34,6 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check Edge Function
-        run: deno check supabase/functions/bat-telegram-bot/index.ts
+        run: |
+          deno check supabase/functions/bat-telegram-bot/index.ts
+          deno check supabase/functions/bat-ai/index.ts
