@@ -116,6 +116,12 @@ async function fetchWithTimeout(
 
 type Actor = { id: string; serviceRole: boolean };
 
+function trimTrailingSlashes(value: string): string {
+  let result = value;
+  while (result.endsWith("/")) result = result.slice(0, -1);
+  return result;
+}
+
 async function resolveActor(req: Request, body: Record<string, unknown>): Promise<Actor | null> {
   const authorization = req.headers.get("authorization") || "";
   const match = authorization.match(/^Bearer\\s+(.+)$/i);
@@ -136,7 +142,7 @@ async function resolveActor(req: Request, body: Record<string, unknown>): Promis
 
   try {
     const response = await fetchWithTimeout(
-      supabaseUrl.replace(/\\/+$/, "") + "/auth/v1/user",
+      trimTrailingSlashes(supabaseUrl) + "/auth/v1/user",
       { method: "GET", headers: { apikey: anonKey, Authorization: "Bearer " + token } },
       AUTH_TIMEOUT_MS,
     );
@@ -158,7 +164,7 @@ async function consumeRateLimit(actorId: string): Promise<boolean> {
   if (!supabaseUrl || !serviceKey) throw new Error("rate_limit_not_configured");
 
   const response = await fetchWithTimeout(
-    supabaseUrl.replace(/\\/+$/, "") + "/rest/v1/rpc/consume_bat_ai_rate_limit",
+    trimTrailingSlashes(supabaseUrl) + "/rest/v1/rpc/consume_bat_ai_rate_limit",
     {
       method: "POST",
       headers: {
