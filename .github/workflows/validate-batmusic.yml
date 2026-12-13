@@ -11,6 +11,7 @@ on:
   pull_request:
     paths:
       - "supabase/functions/bat-telegram-bot/**"
+      - "supabase/functions/bat-ai/**"
       - "telegram-miniapp/**"
       - ".github/workflows/validate-batmusic.yml"
 
