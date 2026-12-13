@@ -34,11 +34,12 @@
     "leaderboard": {
       "request": {
         "miniapp_action": "leaderboard",
-        "init_data": "<tg.initData>"
+        "init_data": "<tg.initData>",
+        "period": "all|week|month (optional; defaults to all)"
       },
       "response": {
         "ok": true,
-        "leaderboard": "[{id,username,display_name,avatar_url,level,xp_total,is_vip,rank,...}]",
+        "leaderboard": "[{id,username,display_name,avatar_url,level,xp_total,is_vip,rank,...}] (xp_total is the selected period total; lifetime_xp_total is also returned)",
         "total_players": 0,
         "my_rank": "number|null",
         "updated_at": "ISO-8601"
