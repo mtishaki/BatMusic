@@ -1,9 +1,11 @@
 name: Deploy Telegram Mini App to GitHub Pages
 
+# Single Pages deployer. The bot opens https://mtishaki.github.io/BatMusic/telegram-miniapp/ , so the site must
+# keep the mini app under /telegram-miniapp/. (Three competing deploy workflows used to race; when the
+# "folder as site root" one finished last, that URL returned 404.)
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - "telegram-miniapp/**"
       - ".github/workflows/pages.yml"
@@ -15,8 +17,8 @@ permissions:
   id-token: write
 
 concurrency:
-  group: github-pages
-  cancel-in-progress: true
+  group: pages
+  cancel-in-progress: false
 
 jobs:
   deploy:
@@ -28,13 +30,23 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Syntax check before publishing
+        run: node --check telegram-miniapp/app.js
+
+      - name: Assemble site (mini app only; no server source or migrations)
+        run: |
+          mkdir -p _site/telegram-miniapp
+          cp -r telegram-miniapp/. _site/telegram-miniapp/
+          printf '<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="0;url=./telegram-miniapp/"><a href="./telegram-miniapp/">BatMusic</a>' > _site/index.html
+          touch _site/.nojekyll
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload Mini App to GitHub Pages
+      - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
-          path: ./telegram-miniapp
+          path: ./_site
 
       - name: Deploy to GitHub Pages
         id: deployment
