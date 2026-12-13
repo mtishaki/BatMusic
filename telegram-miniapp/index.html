@@ -2,14 +2,19 @@
 <html lang="fa" dir="rtl">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" content="#06070d">
   <title>BatMusic — Telegram Mini App</title>
-  <link rel="stylesheet" href="./styles.css?v=lyrics-search-2">
+  <link rel="preconnect" href="https://cszihnndxnqfkcuynero.supabase.co" crossorigin>
+  <link rel="dns-prefetch" href="https://cszihnndxnqfkcuynero.supabase.co">
+  <link rel="stylesheet" href="./styles.css?v=hardening-1">
   <script defer src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script defer src="./app.js?v=lyrics-search-2"></script>
+  <script defer src="./app.js?v=hardening-1"></script>
 </head>
 <body>
+  <noscript><p style="padding:24px;text-align:center">BatMusic Mini App needs JavaScript. / مینی‌اپ BatMusic به جاوااسکریپت نیاز دارد.</p></noscript>
   <div class="ambient-bg" aria-hidden="true"><div class="orb orb-1"></div><div class="orb orb-2"></div><div class="orb orb-3"></div></div>
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -40,7 +45,7 @@
 
     <!-- TAB 1: HOME (Clean & Focused) -->
     <section id="view-home" class="view active">
-      <article class="card hero-card">
+      <article id="heroCard" class="card hero-card">
         <div class="hero-top">
           <div id="avatarWrap" class="avatar-wrap">
             <div class="avatar-circle" id="avatarInitial">B</div>
@@ -182,7 +187,7 @@
           <div id="aiPromptChips" class="prompt-chips"></div>
           <div id="aiMessages" class="chat-feed"></div>
           <form id="aiForm" class="chat-composer">
-            <input id="aiPrompt" class="composer-input" type="text" minlength="2" maxlength="3500" placeholder="از BatAI بپرس..." required>
+            <input id="aiPrompt" class="composer-input" type="text" minlength="4" maxlength="3500" enterkeyhint="send" autocomplete="off" placeholder="از BatAI بپرس..." required>
             <button id="aiSendBtn" class="btn-send" type="submit" aria-label="Send">➤</button>
           </form>
         </div>
@@ -225,7 +230,7 @@
           <button id="shopCatTheme" class="filter-chip" data-cat="theme" type="button">تم</button>
           <button id="shopCatBadge" class="filter-chip" data-cat="badge" type="button">نشان</button>
           <button id="shopCatVip" class="filter-chip" data-cat="vip" type="button">VIP</button>
-          <button id="shopCatOwned" class="filter-chip" data-cat="owned" type="button">💼 دارایی و فروش</button>
+          <button id="shopCatOwned" class="filter-chip" data-cat="owned" type="button">💼 دارایی‌های من</button>
         </div>
         <div class="shop-tools">
           <input id="shopSearchInput" class="field-input shop-search-input" type="search" placeholder="جستجوی آیتم..." autocomplete="off">
@@ -298,19 +303,19 @@
     </div>
     <div id="miniEq" class="eq-bars"><span></span><span></span><span></span></div>
     <div class="mini-controls">
-      <button id="miniPlayBtn" class="player-circle-btn" type="button">▶</button>
-      <button id="miniSendBtn" class="player-send-btn" type="button" title="Send to Telegram">✈</button>
+      <button id="miniPlayBtn" class="player-circle-btn" type="button" aria-label="Play / Pause">▶</button>
+      <button id="miniSendBtn" class="player-send-btn" type="button" title="Send to Telegram" aria-label="Send to Telegram">✈</button>
     </div>
     <button id="openFullPlayer" class="icon-pill" type="button" aria-label="Expand player">⤢</button>
   </aside>
 
   <!-- FULL PLAYER MODAL -->
-  <section id="playerModal" class="sheet-overlay hidden">
+  <section id="playerModal" class="sheet-overlay hidden" role="dialog" aria-modal="true">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="sheet-top-bar">
         <span id="fpHeader">در حال پخش از BatMusic</span>
-        <button id="closePlayerModal" class="icon-close" type="button">✕</button>
+        <button id="closePlayerModal" class="icon-close" type="button" aria-label="Close">✕</button>
       </div>
       <div id="fpArtwork" class="fp-artwork">
         <div class="fp-disc">🎵</div>
@@ -321,17 +326,17 @@
           <div id="fpTitle" class="fp-title">—</div>
           <div id="fpArtist" class="fp-artist">—</div>
         </div>
-        <button id="fpFavBtn" class="track-btn" type="button">♡</button>
+        <button id="fpFavBtn" class="track-btn" type="button" aria-label="Favorite">♡</button>
       </div>
       <div id="fpListenBadge" class="fp-listen-badge">🎧 پخش مستقیم ابری · پس از ۴۵ ثانیه +5 XP دریافت می‌کنی</div>
       <div class="fp-scrubber">
-        <input id="fpRange" type="range" min="0" max="100" value="0">
+        <input id="fpRange" type="range" min="0" max="100" value="0" aria-label="Seek">
         <div class="fp-times"><span id="fpCurrentTime" class="mono">0:00</span><span id="fpTotalTime" class="mono">0:00</span></div>
       </div>
       <div class="fp-controls">
-        <button id="fpPrevBtn" class="fp-sec-btn" type="button">⏮</button>
-        <button id="fpPlayBtn" class="fp-main-btn" type="button">▶</button>
-        <button id="fpNextBtn" class="fp-sec-btn" type="button">⏭</button>
+        <button id="fpPrevBtn" class="fp-sec-btn" type="button" aria-label="Previous">⏮</button>
+        <button id="fpPlayBtn" class="fp-main-btn" type="button" aria-label="Play / Pause">▶</button>
+        <button id="fpNextBtn" class="fp-sec-btn" type="button" aria-label="Next">⏭</button>
       </div>
       <div class="fp-actions-row">
         <button id="fpSendChatBtn" class="btn-primary" type="button">✈ ارسال فایل در چت تلگرام</button>
@@ -341,12 +346,12 @@
   </section>
 
   <!-- ACCOUNT & SETTINGS MODAL -->
-  <section id="settingsModal" class="sheet-overlay hidden">
+  <section id="settingsModal" class="sheet-overlay hidden" role="dialog" aria-modal="true">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="sheet-top-bar">
         <strong id="settingsTitle">حساب کاربری و تنظیمات</strong>
-        <button id="closeSettingsModal" class="icon-close" type="button">✕</button>
+        <button id="closeSettingsModal" class="icon-close" type="button" aria-label="Close">✕</button>
       </div>
 
       <div class="settings-section">
@@ -403,7 +408,7 @@
       </div>
 
       <div class="settings-section">
-        <button id="xpHistoryBtn" class="btn-secondary" type="button">📜 نمایش تاریخچه XP (۲۵ رویداد اخیر)</button>
+        <button id="xpHistoryBtn" class="btn-secondary" type="button">📜 نمایش تاریخچه XP (۲۰ رویداد اخیر)</button>
         <div id="xpHistoryList" class="history-list"></div>
       </div>
 
@@ -435,12 +440,12 @@
   </section>
 
   <!-- SHOP BUY / EQUIP / SELL MODAL -->
-  <section id="shopModal" class="sheet-overlay hidden">
+  <section id="shopModal" class="sheet-overlay hidden" role="dialog" aria-modal="true">
     <div class="sheet-card">
       <div class="sheet-handle"></div>
       <div class="sheet-top-bar">
         <span id="shopModalTitleBar">فروشگاه XP BatMusic</span>
-        <button id="closeShopModal" class="icon-close" type="button">✕</button>
+        <button id="closeShopModal" class="icon-close" type="button" aria-label="Close">✕</button>
       </div>
       <div class="shop-modal-body">
         <div id="shopModalIcon" class="shop-modal-icon">🛍️</div>
