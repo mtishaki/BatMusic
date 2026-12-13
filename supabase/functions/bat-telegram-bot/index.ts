@@ -1034,8 +1034,8 @@ async function beginLyricsSubmission(chat: number, u: User, audio: Message, comm
     }),
   });
   await say(chat, t(u, {
-    fa: "📝 <b>ثبت متن آهنگ</b>\nآهنگ: <b>" + esc(trackTitle) + (artistName ? " — " + esc(artistName) : "") + "</b>\n\nحالا متن آهنگ را در یک پیام جداگانه بفرست. تا ۱۵ دقیقه فرصت داری. متن پس از ارسال برای بررسی مدیر ذخیره می‌شود.",
-    en: "📝 <b>Submit lyrics</b>\nTrack: <b>" + esc(trackTitle) + (artistName ? " — " + esc(artistName) : "") + "</b>\n\nSend the lyrics in your next message within 15 minutes. The submission will be stored as pending review.",
+    fa: "📝 <b>ثبت متن آهنگ</b>\nآهنگ: <b>" + esc(trackTitle) + (artistName ? " — " + esc(artistName) : "") + "</b>\n\nحالا متنی را که مالک آن هستی یا اجازه انتشارش را داری در یک پیام جداگانه بفرست. تا ۱۵ دقیقه فرصت داری؛ متن ابتدا برای بررسی مدیر ذخیره می‌شود.",
+    en: "📝 <b>Submit lyrics</b>\nTrack: <b>" + esc(trackTitle) + (artistName ? " — " + esc(artistName) : "") + "</b>\n\nSend text you own or have permission to publish in your next message within 15 minutes. It will be stored for moderator review.",
   }));
 }
 async function collectLyricsSubmission(chat: number, u: User, textValue: string): Promise<boolean> {
