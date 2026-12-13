@@ -78,6 +78,7 @@
           <div class="stat-tile"><span class="stat-icon">🔥</span><div id="statStreak" class="stat-value mono">0</div><div id="lblStreak" class="stat-label">استریک</div></div>
           <div class="stat-tile"><span class="stat-icon">🏆</span><div id="statRank" class="stat-value mono">—</div><div id="lblRankPos" class="stat-label">رتبه زنده</div></div>
         </div>
+        <button id="shareProfileCardBtn" class="btn-chip-accent profile-share-btn" type="button">▧ اشتراک کارت پروفایل</button>
       </article>
 
       <!-- Direct Account Connect Card (Shown when not linked) -->
@@ -146,6 +147,7 @@
           <button id="refreshTracksBtn" class="btn-chip" type="button">↻ بروزرسانی</button>
         </div>
         <p id="tracksHint" class="muted-text">فایل صوتی را به @BatMusic_bot بفرست تا اینجا ذخیره و پخش شود (+5 XP برای ۴۵ ثانیه شنیدن).</p>
+        <div id="tracksOfflineBadge" class="offline-cache-badge hidden" role="status">آفلاین · فهرست ذخیره‌شده</div>
         <div class="search-shell glass-subtle">
           <span class="search-ic">⌕</span>
           <input id="trackSearchInput" class="search-input" type="search" placeholder="جستجوی آهنگ یا خواننده">
@@ -267,6 +269,11 @@
           </div>
           <button id="refreshLeaderboardBtn" class="btn-chip" type="button">↻ بروزرسانی</button>
         </div>
+        <div class="rank-period-switch" role="group" aria-label="Leaderboard period">
+          <button class="filter-chip active" data-period="all" type="button">کل</button>
+          <button class="filter-chip" data-period="week" type="button">هفتگی</button>
+          <button class="filter-chip" data-period="month" type="button">ماهانه</button>
+        </div>
         <div class="rank-toolbar">
           <div id="rankSummary" class="muted-text">در حال اتصال به سرور...</div>
           <div id="rankUpdatedAt" class="muted-text mono"></div>
@@ -337,6 +344,10 @@
         <button id="fpPrevBtn" class="fp-sec-btn" type="button" aria-label="Previous">⏮</button>
         <button id="fpPlayBtn" class="fp-main-btn" type="button" aria-label="Play / Pause">▶</button>
         <button id="fpNextBtn" class="fp-sec-btn" type="button" aria-label="Next">⏭</button>
+      </div>
+      <div class="fp-playback-options">
+        <button id="fpShuffleBtn" class="player-option-btn" type="button" aria-pressed="false">🔀 تصادفی: خاموش</button>
+        <button id="fpRepeatBtn" class="player-option-btn" type="button" aria-pressed="false">🔁 تکرار: خاموش</button>
       </div>
       <div class="fp-actions-row">
         <button id="fpSendChatBtn" class="btn-primary" type="button">✈ ارسال فایل در چت تلگرام</button>
