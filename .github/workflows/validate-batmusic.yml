@@ -13,6 +13,7 @@ on:
     paths:
       - "supabase/functions/bat-telegram-bot/**"
       - "supabase/functions/bat-ai/**"
+      - "supabase/migrations/**"
       - "telegram-miniapp/**"
       - ".github/workflows/validate-batmusic.yml"
 
