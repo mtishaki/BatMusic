@@ -1292,6 +1292,7 @@ async function ai(chat: number, u: User, prompt: string): Promise<void> {
   }
   await tg("sendChatAction", { chat_id: chat, action: "typing" });
   const result = await callFunction("bat-ai", {
+    actor_id: "telegram:" + u.id,
     prompt: prompt.slice(0, 1200),
     max_tokens: 256,
     provider: "openrouter",
@@ -1961,7 +1962,7 @@ async function miniAppAskAi(userId: string, body: Obj): Promise<Obj> {
   const history=(Array.isArray(body.history)?body.history:[]).filter(isObj).slice(-6)
     .map(m=>(str(m.role,8)==="user"?"User: ":"BatAI: ")+str(m.text,500)).filter(line=>line.length>8);
   const fullPrompt=str((history.length?"Previous conversation:\n"+history.join("\n")+"\n\nUser: ":"")+prompt,4000);
-  const result=await callFunction("bat-ai",{prompt:fullPrompt,max_tokens:1024,provider:"auto",
+  const result=await callFunction("bat-ai",{actor_id:"user:"+userId,prompt:fullPrompt,max_tokens:1024,provider:"auto",
     system:"You are BatAI, the music assistant inside BatMusic. Reply in the user's language. Be helpful, safe, and concise. Never claim to perform actions that were not performed."+(modeHints[mode]||"")});
   let reply="";
   if(isObj(result)){
