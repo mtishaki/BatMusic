@@ -75,6 +75,40 @@ async function fetchJson(url: string): Promise<UpstreamResult> {
   }
 }
 
+function normalizeSearchText(value: unknown): string {
+  return clean(value, 240)
+    .normalize("NFKC")
+    .replace(/[يى]/g, "ی")
+    .replace(/ك/g, "ک")
+    .replace(/[ًٌٍَُِّْـ]/g, "")
+    .toLocaleLowerCase()
+    .replace(/[^\\p{L}\\p{N}]+/gu, " ")
+    .trim()
+    .replace(/\\s+/g, " ");
+}
+
+function similarity(a: string, b: string): number {
+  const left = normalizeSearchText(a);
+  const right = normalizeSearchText(b);
+  if (!left || !right) return 0;
+  if (left === right) return 1;
+  if (left.includes(right) || right.includes(left)) return 0.92;
+  const aa = new Set(left.split(" "));
+  const bb = new Set(right.split(" "));
+  const intersection = [...aa].filter((token) => bb.has(token)).length;
+  return (2 * intersection) / (aa.size + bb.size);
+}
+
+function candidateScore(item: Record<string, unknown>, trackName: string, artistName: string, query: string): number {
+  const title = clean(item.trackName, 180);
+  const artist = clean(item.artistName, 140);
+  if (trackName && artistName) {
+    return Math.round((similarity(title, trackName) * 0.68 + similarity(artist, artistName) * 0.32) * 100);
+  }
+  const combined = [title, artist].filter(Boolean).join(" ");
+  return Math.round(similarity(combined, query) * 100);
+}
+
 function params(values: Record<string, string | undefined>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(values)) if (value) search.set(key, value);
@@ -136,7 +170,8 @@ async function searchAhangify(query: string): Promise<Record<string, unknown>[]>
       albumName: clean(item.albumName ?? item.album ?? item.album_name, 140),
       duration: null,
       instrumental: false,
-      hasLyrics: true,
+      hasLyrics: null,
+      lyricsAvailability: "unknown",
       source: "Ahangify / NestAPI",
       sourceUrl: "https://dtaraneh.net/",
     }));
@@ -164,16 +199,17 @@ async function searchAllProviders(query: string, trackName = "", artistName = ""
   const all = [...lrcTracks, ...ahangifyTracks];
   const seen = new Set<string>();
   const tracks = all.filter((item) => {
-    const key = (clean(item.trackName, 180) + "|" + clean(item.artistName, 140)).toLocaleLowerCase();
-    if (!key.replace("|", "" ) || seen.has(key)) return false;
+    const key = normalizeSearchText(clean(item.trackName, 180)) + "|" + normalizeSearchText(clean(item.artistName, 140));
+    if (!key.replace("|", "") || seen.has(key)) return false;
     seen.add(key);
     return true;
-  }).slice(0, 20).map((item) => ({
+  }).map((item) => ({
     ...item,
+    matchScore: candidateScore(item, trackName, artistName, q),
     searchUrl: "https://www.google.com/search?q=" + encodeURIComponent(
       '"' + clean(item.trackName, 160) + '" ' + clean(item.artistName, 120) + " lyrics"
     ),
-  }));
+  })).sort((a, b) => Number(b.matchScore) - Number(a.matchScore)).slice(0, 20);
   return {
     tracks,
     sources: buildSourceLinks(q),
@@ -276,7 +312,7 @@ serve(async (req: Request): Promise<Response> => {
       const aggregated = await searchAllProviders(searchText || [trackName, artistName].filter(Boolean).join(" "), trackName, artistName, albumName);
       return jsonResponse({
         ok: true,
-        source: "BatMusic Multi-Source Search",
+        source: "BatMusic Multi-Source Search v2",
         count: aggregated.tracks.length,
         tracks: aggregated.tracks,
         sources: aggregated.sources,
