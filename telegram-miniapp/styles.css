@@ -97,7 +97,7 @@ html[lang="en"] body { font-family: var(--font-en); }
 .orb {
   position: absolute;
   border-radius: 50%;
-  filter: blur(85px);
+  filter: none;
   opacity: 0.55;
   animation: floatOrb 16s ease-in-out infinite alternate;
 }
@@ -140,14 +140,14 @@ body.has-player .app-shell {
 .glass-subtle {
   background: var(--glass-subtle);
   border: 1px solid var(--border);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 .glass-strong {
   background: var(--glass-strong);
   border: 1px solid var(--border);
-  backdrop-filter: blur(22px);
-  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }
 
 /* Top Header */
@@ -245,8 +245,8 @@ body.has-player .app-shell {
   border-radius: var(--radius-xl);
   padding: 16px;
   margin-bottom: 14px;
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
   overflow: hidden;
 }
@@ -863,7 +863,7 @@ body.has-player .app-shell {
 .sheet-overlay {
   position: fixed; inset: 0; z-index: 70;
   background: rgba(2, 4, 10, 0.72);
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
   display: flex; align-items: flex-end; justify-content: center;
 }
 .sheet-card {
@@ -1229,3 +1229,16 @@ body.modal-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .skeleton-row, .hero-card.is-loading * { animation: none !important; }
 }
+
+
+/* BatMusic feature additions: offline cache, player modes, profile share, period tabs. */
+.profile-share-btn { margin-top: 14px; width: 100%; justify-content: center; }
+.offline-cache-badge { margin: 10px 0; padding: 9px 12px; border: 1px solid rgba(251,191,36,.35); border-radius: 12px; color: #fbbf24; background: rgba(251,191,36,.08); font-size: 12px; font-weight: 700; }
+.track-row-offline { opacity: .68; }
+.track-row-offline .track-art { cursor: not-allowed; }
+.fp-playback-options { display: flex; gap: 8px; margin: 12px 0 4px; }
+.player-option-btn { flex: 1; min-width: 0; padding: 10px 8px; border: 1px solid var(--border); border-radius: 12px; color: var(--text-soft); background: rgba(255,255,255,.045); font: inherit; font-size: 12px; font-weight: 700; }
+.player-option-btn.active { color: var(--text); border-color: var(--accent); background: var(--accent-glow); }
+.rank-period-switch { display: flex; gap: 7px; margin: 12px 0; }
+.rank-period-switch .filter-chip { flex: 1; min-width: 0; }
+@media (max-width: 360px) { .fp-playback-options { gap: 5px; } .player-option-btn { padding-inline: 5px; font-size: 11px; } }
