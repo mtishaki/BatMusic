@@ -33,6 +33,10 @@
 
   const savedLang = store.get("bat_lang");
   const savedTheme = store.get("bat_theme") || "violet";
+  const PLAYER_SETTINGS_KEY = "bat_player_settings_v1_" + String(telegramUnsafeUser?.id || "preview");
+  const PLAYER_QUEUE_KEY = "bat_playback_queue_v1_" + String(telegramUnsafeUser?.id || "preview");
+  let savedPlayerPrefs = {};
+  try { savedPlayerPrefs = JSON.parse(store.get(PLAYER_SETTINGS_KEY) || "{}"); } catch (_) {}
 
   const state = {
     lang: savedLang || ((telegramUnsafeUser?.language_code || "fa").startsWith("en") ? "en" : "fa"),
@@ -82,6 +86,11 @@
     leaderboardLoading: false,
     rankLimit: 50,
     tracksLoaded: false,
+    tracksOffline: false,
+    leaderboardPeriod: "all",
+    shuffleEnabled: savedPlayerPrefs.shuffle === true,
+    repeatMode: ["off", "all", "one"].includes(savedPlayerPrefs.repeat) ? savedPlayerPrefs.repeat : "off",
+    playbackQueueIds: [],
     currentTrackId: "",
     currentTrackSnapshot: null,
     isBuffering: false,
@@ -482,6 +491,35 @@
   const sectionStamp = new Map(); // action -> last successful load time
   const sectionLoads = new Map();
 
+  const TRACKS_CACHE_KEY = "bat_tracks_metadata_cache_v1_" + String(telegramUnsafeUser?.id || "preview");
+  function cacheTrackMetadata(tracks) {
+    try {
+      const safe = (Array.isArray(tracks) ? tracks : []).slice(0, 100).map((tr) => ({
+        id: String(tr.id || ""), title: String(tr.title || "").slice(0, 180),
+        artist: String(tr.artist || "").slice(0, 180), duration: Math.max(0, Number(tr.duration) || 0),
+        media_type: String(tr.media_type || "").slice(0, 32), created_at: String(tr.created_at || "").slice(0, 40),
+        is_favorite: Boolean(tr.is_favorite),
+      })).filter((tr) => tr.id);
+      store.set(TRACKS_CACHE_KEY, JSON.stringify({ saved_at: Date.now(), tracks: safe }));
+    } catch (_) {}
+  }
+  function restoreTracksMetadataCache() {
+    try {
+      const cached = JSON.parse(store.get(TRACKS_CACHE_KEY) || "null");
+      if (!cached || !Array.isArray(cached.tracks) || !cached.tracks.length) return false;
+      if (!state.tracks.length) state.tracks = cached.tracks;
+      state.tracksLoaded = true;
+      state.tracksOffline = !navigator.onLine;
+      state.favorites = new Set(state.tracks.filter((tr) => tr.is_favorite).map((tr) => String(tr.id)));
+      return true;
+    } catch (_) { return false; }
+  }
+
+  function savePlayerSettings() {
+    store.set(PLAYER_SETTINGS_KEY, JSON.stringify({ shuffle: state.shuffleEnabled, repeat: state.repeatMode }));
+    store.set(PLAYER_QUEUE_KEY, JSON.stringify(state.playbackQueueIds));
+  }
+
   function saveBootstrapCache() {
     if (!bootstrapCacheKey || !state.isTelegram) return;
     if (!state.isLinked) { store.remove(bootstrapCacheKey); return; }
@@ -540,6 +578,7 @@
       if (c.lang === "fa" || c.lang === "en") state.lang = c.lang;
       if (c.theme) state.theme = c.theme;
       state.favorites = new Set(state.tracks.filter((x) => x && x.is_favorite).map((x) => String(x.id)));
+      if (state.tracks.length) syncPlaybackQueue();
       return true;
     } catch (_) {
       return false;
@@ -722,6 +761,8 @@
     store.set("bat_lang", state.lang);
 
     $("langToggle").textContent = state.lang === "fa" ? "EN" : "FA";
+    $("shareProfileCardBtn").textContent = state.lang === "fa" ? "▧ اشتراک کارت پروفایل" : "▧ Share profile card";
+    updatePlaybackOptionButtons();
     $("brandSub").textContent = d.brandSub;
     $("greetingText").textContent = d.greeting;
     $("xpProgressLabel").textContent = d.xpProgress;
@@ -923,6 +964,56 @@
     $("referralLinkInput").value = p.referral_link || state.referralLink || "";
   }
 
+  async function shareProfileCard() {
+    const p = state.profile || {};
+    const canvas = document.createElement("canvas");
+    canvas.width = 1200;
+    canvas.height = 630;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) { showToast(state.lang === "fa" ? "ساخت تصویر ممکن نشد." : "Could not create the image."); return; }
+    const name = String(p.display_name || p.username || "BatMusic").slice(0, 48);
+    const xp = Number(p.xp_total || 0);
+    const level = Number(p.level || Math.floor(xp / 500) + 1);
+    const rank = Number(p.my_rank || 0);
+    const rtl = state.lang === "fa";
+    const bg = ctx.createLinearGradient(0, 0, 1200, 630);
+    bg.addColorStop(0, "#080b18"); bg.addColorStop(0.55, "#17142c"); bg.addColorStop(1, "#071c2b");
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 1200, 630);
+    ctx.strokeStyle = "rgba(255,255,255,.18)"; ctx.lineWidth = 3;
+    ctx.beginPath();
+    if (typeof ctx.roundRect === "function") ctx.roundRect(34, 34, 1132, 562, 38);
+    else ctx.rect(34, 34, 1132, 562);
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff"; ctx.textAlign = "center"; ctx.direction = rtl ? "rtl" : "ltr"; ctx.font = "700 42px system-ui, Tahoma, sans-serif";
+    ctx.fillText("BATMUSIC", 600, 125);
+    ctx.font = "700 58px system-ui, Tahoma, sans-serif"; ctx.fillText(name, 600, 245);
+    ctx.fillStyle = "#a5b4fc"; ctx.font = "600 30px system-ui, Tahoma, sans-serif";
+    ctx.fillText(rtl ? `سطح ${level}` : `LEVEL ${level}`, 600, 315);
+    ctx.fillStyle = "#fbbf24"; ctx.font = "700 46px system-ui, Tahoma, sans-serif";
+    ctx.fillText(`${xp.toLocaleString("en-US")} XP`, 600, 410);
+    ctx.fillStyle = "#cbd5e1"; ctx.font = "500 28px system-ui, Tahoma, sans-serif";
+    ctx.fillText(rank > 0 ? (rtl ? `رتبه #${rank}` : `RANK #${rank}`) : (rtl ? "رتبه ثبت نشده" : "RANK —"), 600, 485);
+    ctx.fillStyle = "#8b9bb4"; ctx.font = "500 22px system-ui, Tahoma, sans-serif";
+    ctx.fillText("Your music. Your night.", 600, 545);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) { showToast(state.lang === "fa" ? "ساخت PNG ناموفق بود." : "PNG generation failed."); return; }
+    const file = new File([blob], "batmusic-profile.png", { type: "image/png" });
+    try {
+      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ files: [file], title: "BatMusic Profile" });
+        return;
+      }
+    } catch (error) {
+      if (error?.name === "AbortError") return;
+    }
+    // Telegram shareToStory accepts a public media URL, not a local Canvas Blob; no upload endpoint exists here.
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a"); link.href = url; link.download = "batmusic-profile.png";
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    showToast(state.lang === "fa" ? "کارت پروفایل ذخیره شد." : "Profile card saved.");
+  }
+
   function renderBadges() {
     const grid = $("badgesGrid");
     grid.textContent = "";
@@ -961,7 +1052,7 @@
   function createTrackRow(track, idx) {
     const row = document.createElement("div");
     const isPlayingThis = state.currentTrackId === String(track.id) && state.isPlaying;
-    row.className = `track-row ${isPlayingThis ? "playing" : ""}`;
+    row.className = `track-row ${isPlayingThis ? "playing" : ""} ${state.tracksOffline || !navigator.onLine ? "track-row-offline" : ""}`;
 
     const art = document.createElement("div");
     art.className = "track-art";
@@ -1020,6 +1111,11 @@
     const homeEl = $("homeTracksPreview");
     listEl.textContent = "";
     homeEl.textContent = "";
+    const offlineBadge = $("tracksOfflineBadge");
+    if (offlineBadge) {
+      offlineBadge.classList.toggle("hidden", !state.tracksOffline);
+      offlineBadge.textContent = state.lang === "fa" ? "آفلاین · فهرست ذخیره‌شده · پخش غیرفعال" : "Offline · Cached list · Playback disabled";
+    }
 
     if (state.isLinked && !state.tracksLoaded && !state.tracks.length) {
       appendSkeletonRows(homeEl, 2);
@@ -1216,6 +1312,13 @@
   }
 
   function renderLeaderboard() {
+    document.querySelectorAll("[data-period]").forEach((button) => {
+      const active = button.dataset.period === state.leaderboardPeriod;
+      button.classList.toggle("active", active);
+      button.setAttribute("aria-pressed", String(active));
+      const labels = state.lang === "fa" ? { all: "کل", week: "هفتگی", month: "ماهانه" } : { all: "All time", week: "Weekly", month: "Monthly" };
+      button.textContent = labels[button.dataset.period] || button.textContent;
+    });
     const podium = $("podiumWrap");
     const list = $("rankList");
     podium.textContent = "";
@@ -1453,6 +1556,9 @@
   }
   function stopPlayback() {
     playToken++;
+    if ("mediaSession" in navigator) {
+      try { navigator.mediaSession.metadata = null; } catch (_) {}
+    }
     try { realAudio.pause(); } catch (_) {}
     realAudio.removeAttribute("src");
     try { realAudio.load(); } catch (_) {}
@@ -1548,6 +1654,48 @@
     $("fpRange").value = String(Math.floor(state.progressPct));
     $("fpCurrentTime").textContent = formatDuration(current);
     $("fpTotalTime").textContent = formatDuration(total);
+    updateMediaPosition();
+  }
+
+  function updateMediaSession(track) {
+    if (!("mediaSession" in navigator)) return;
+    const session = navigator.mediaSession;
+    if (track && typeof window.MediaMetadata === "function") {
+      try {
+        session.metadata = new window.MediaMetadata({
+          title: String(track.title || "BatMusic"),
+          artist: String(track.artist || "Unknown Artist"),
+          album: "BatMusic",
+        });
+      } catch (_) {}
+    }
+    const handlers = {
+      play: () => { void togglePlayPause(); },
+      pause: () => { if (!realAudio.paused) realAudio.pause(); },
+      nexttrack: () => { void nextTrack(); },
+      previoustrack: () => { void prevTrack(); },
+      seekto: (details) => {
+        if (Number.isFinite(details?.seekTime) && Number.isFinite(realAudio.duration) && realAudio.duration > 0) {
+          realAudio.currentTime = Math.max(0, Math.min(realAudio.duration, details.seekTime));
+        }
+      },
+    };
+    Object.entries(handlers).forEach(([action, handler]) => {
+      try { session.setActionHandler(action, handler); } catch (_) {}
+    });
+  }
+
+  function updateMediaPosition() {
+    if (!("mediaSession" in navigator) || typeof navigator.mediaSession.setPositionState !== "function") return;
+    const duration = Number(realAudio.duration);
+    if (!Number.isFinite(duration) || duration <= 0) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration,
+        playbackRate: Number(realAudio.playbackRate) || 1,
+        position: Math.max(0, Math.min(duration, Number(realAudio.currentTime) || 0)),
+      });
+    } catch (_) {}
   }
 
   function updatePlayerUI() {
@@ -1577,6 +1725,8 @@
     $("fpFavBtn").style.color = isFav ? "#fb7185" : "";
     updateListenStatusText();
     updatePlayerProgress();
+    updateMediaSession(tr);
+    updatePlaybackOptionButtons();
   }
 
   function newSessionId() {
@@ -1606,8 +1756,17 @@
 
   async function selectAndPlayTrack(idx) {
     if (idx < 0 || idx >= state.tracks.length) return;
+    if (!navigator.onLine || state.tracksOffline) {
+      showToast(state.lang === "fa" ? "فهرست آفلاین است؛ برای پخش به اینترنت وصل شو." : "This is an offline list. Connect to the internet to play.");
+      return;
+    }
     haptic("light");
     const track = state.tracks[idx];
+    if (!state.playbackQueueIds.length) syncPlaybackQueue();
+    if (!state.playbackQueueIds.includes(String(track.id))) {
+      state.playbackQueueIds.push(String(track.id));
+      savePlayerSettings();
+    }
     if (state.currentTrackId === String(track.id) && realAudio.getAttribute("src")) {
       await togglePlayPause();
       return;
@@ -1699,16 +1858,105 @@
     }
   }
 
-  async function nextTrack() {
+  function shuffledIds(ids, keepCurrent = true) {
+    const current = state.currentTrackId;
+    const pool = ids.filter((id) => !keepCurrent || id !== current);
+    for (let i = pool.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [pool[i], pool[j]] = [pool[j], pool[i]];
+    }
+    return keepCurrent && current && ids.includes(current) ? [current, ...pool] : pool;
+  }
+
+  function syncPlaybackQueue() {
+    const valid = state.tracks.map((tr) => String(tr.id)).filter(Boolean);
+    let queue;
+    if (state.shuffleEnabled) {
+      queue = state.playbackQueueIds.filter((id) => valid.includes(id));
+      valid.forEach((id) => { if (!queue.includes(id)) queue.push(id); });
+      if (!queue.length) queue = shuffledIds(valid, true);
+    } else {
+      queue = valid.slice();
+    }
+    state.playbackQueueIds = queue;
+    savePlayerSettings();
+  }
+
+  function updatePlaybackOptionButtons() {
+    const shuffle = $("fpShuffleBtn");
+    const repeat = $("fpRepeatBtn");
+    if (!shuffle || !repeat) return;
+    shuffle.classList.toggle("active", state.shuffleEnabled);
+    shuffle.setAttribute("aria-pressed", String(state.shuffleEnabled));
+    shuffle.textContent = state.lang === "fa"
+      ? `🔀 تصادفی: ${state.shuffleEnabled ? "روشن" : "خاموش"}`
+      : `🔀 Shuffle: ${state.shuffleEnabled ? "On" : "Off"}`;
+    repeat.classList.toggle("active", state.repeatMode !== "off");
+    repeat.setAttribute("aria-pressed", String(state.repeatMode !== "off"));
+    const repeatLabel = state.repeatMode === "one" ? (state.lang === "fa" ? "یک آهنگ" : "One")
+      : state.repeatMode === "all" ? (state.lang === "fa" ? "همه" : "All")
+      : (state.lang === "fa" ? "خاموش" : "Off");
+    repeat.textContent = `${state.repeatMode === "one" ? "🔂" : "🔁"} ${state.lang === "fa" ? "تکرار" : "Repeat"}: ${repeatLabel}`;
+  }
+
+  function toggleShuffle() {
+    state.shuffleEnabled = !state.shuffleEnabled;
+    if (state.shuffleEnabled) {
+      const valid = state.tracks.map((tr) => String(tr.id)).filter(Boolean);
+      state.playbackQueueIds = shuffledIds(valid, true);
+      savePlayerSettings();
+    } else {
+      syncPlaybackQueue();
+    }
+    updatePlaybackOptionButtons();
+  }
+
+  function cycleRepeat() {
+    state.repeatMode = state.repeatMode === "off" ? "all" : state.repeatMode === "all" ? "one" : "off";
+    updatePlaybackOptionButtons();
+    savePlayerSettings();
+  }
+
+  async function nextTrack(automatic = false) {
     if (!state.tracks.length) return;
-    const i = trackIndexById(state.currentTrackId);
-    await selectAndPlayTrack((i + 1) % state.tracks.length);
+    if (automatic && state.repeatMode === "one" && state.currentTrackId) {
+      try {
+        realAudio.currentTime = 0;
+        await realAudio.play();
+        return;
+      } catch (_) {
+        const sameIndex = trackIndexById(state.currentTrackId);
+        if (sameIndex >= 0) { state.currentTrackId = ""; await selectAndPlayTrack(sameIndex); return; }
+      }
+    }
+    if (!state.playbackQueueIds.length) syncPlaybackQueue();
+    const currentAt = state.playbackQueueIds.indexOf(state.currentTrackId);
+    let nextAt = currentAt + 1;
+    if (nextAt >= state.playbackQueueIds.length) {
+      if (state.repeatMode === "all") nextAt = 0;
+      else {
+        if (automatic) stopPlayback();
+        return;
+      }
+    }
+    const nextId = state.playbackQueueIds[nextAt];
+    const idx = trackIndexById(nextId);
+    if (idx >= 0) await selectAndPlayTrack(idx);
   }
 
   async function prevTrack() {
     if (!state.tracks.length) return;
-    const i = trackIndexById(state.currentTrackId);
-    await selectAndPlayTrack((i - 1 + state.tracks.length) % state.tracks.length);
+    if (realAudio.currentTime > 3) { realAudio.currentTime = 0; return; }
+    if (!state.playbackQueueIds.length) syncPlaybackQueue();
+    const currentAt = state.playbackQueueIds.indexOf(state.currentTrackId);
+    let prevAt = currentAt - 1;
+    if (prevAt < 0) {
+      if (state.repeatMode === "all") prevAt = state.playbackQueueIds.length - 1;
+      else { realAudio.currentTime = 0; return; }
+    }
+    const prevId = state.playbackQueueIds[prevAt];
+    const idx = trackIndexById(prevId);
+    if (idx >= 0) await selectAndPlayTrack(idx);
   }
 
   realAudio.addEventListener("timeupdate", () => {
@@ -1743,7 +1991,7 @@
   realAudio.addEventListener("ended", () => {
     state.isPlaying = false;
     void sendListeningHeartbeat(true);
-    void nextTrack();
+    void nextTrack(true);
   });
   realAudio.addEventListener("error", () => {
     state.isPlaying = false;
@@ -1802,6 +2050,10 @@
     state.nextGiftAt = null;
     state.tracks = [];
     state.tracksLoaded = false;
+    state.tracksOffline = false;
+    state.playbackQueueIds = [];
+    store.remove(TRACKS_CACHE_KEY);
+    savePlayerSettings();
     state.favorites = new Set();
     state.shop = [];
     state.badges = [];
@@ -1859,7 +2111,10 @@
       state.streakDays = Number(data.streak_days || 0);
       state.dailyClaimed = Boolean(data.daily_claimed);
       state.nextGiftAt = data.next_gift_at || null;
-      if (Array.isArray(data.tracks)) { state.tracks = data.tracks; state.tracksLoaded = true; }
+      if (Array.isArray(data.tracks)) {
+        state.tracks = data.tracks; state.tracksLoaded = true; state.tracksOffline = false;
+        cacheTrackMetadata(state.tracks); syncPlaybackQueue();
+      }
       state.favorites = new Set(state.tracks.filter((x) => x.is_favorite).map((x) => String(x.id)));
       if (Array.isArray(data.shop)) state.shop = data.shop;
       if (Array.isArray(data.leaderboard)) state.leaderboard = data.leaderboard;
@@ -2393,7 +2648,7 @@
     leaderboardRefreshBusy = true;
     if (!state.leaderboard.length) { state.leaderboardLoading = true; renderLeaderboard(); }
     try {
-      const data = await callMiniApi("leaderboard");
+      const data = await callMiniApi("leaderboard", { period: state.leaderboardPeriod });
       if (data?.ok && Array.isArray(data.leaderboard)) {
         state.leaderboard = data.leaderboard;
         state.leaderboardError = "";
@@ -2447,7 +2702,10 @@
         if (action === "tracks") {
           state.tracks = Array.isArray(data.tracks) ? data.tracks : [];
           state.tracksLoaded = true;
+          state.tracksOffline = false;
           state.favorites = new Set(state.tracks.filter((x) => x.is_favorite).map((x) => String(x.id)));
+          cacheTrackMetadata(state.tracks);
+          syncPlaybackQueue();
           renderTracks();
           updatePlayerUI();
         } else if (action === "shop") {
@@ -2461,7 +2719,13 @@
         sectionStamp.set(action, Date.now());
         saveBootstrapCache();
       })
-      .catch(() => {})
+      .catch(() => {
+        if (action === "tracks" && restoreTracksMetadataCache()) {
+          state.tracksOffline = true;
+          renderTracks();
+          updatePlayerUI();
+        }
+      })
       .finally(() => sectionLoads.delete(action));
     sectionLoads.set(action, task);
     return task;
@@ -2758,6 +3022,7 @@
     else window.open(u, "_blank", "noopener");
   };
   $("xpHistoryBtn").onclick = () => void loadXpHistory();
+  $("shareProfileCardBtn").onclick = () => void shareProfileCard();
 
   // Player controls
   $("openFullPlayer").onclick = () => { haptic("light"); openModal("playerModal"); };
@@ -2766,6 +3031,18 @@
   $("fpPlayBtn").onclick = () => void togglePlayPause();
   $("fpNextBtn").onclick = () => void nextTrack();
   $("fpPrevBtn").onclick = () => void prevTrack();
+  $("fpShuffleBtn").onclick = () => toggleShuffle();
+  $("fpRepeatBtn").onclick = () => cycleRepeat();
+  document.querySelectorAll("[data-period]").forEach((button) => {
+    button.onclick = () => {
+      const period = button.dataset.period;
+      if (!["all", "week", "month"].includes(period) || state.leaderboardPeriod === period) return;
+      state.leaderboardPeriod = period;
+      state.rankLimit = 50;
+      renderLeaderboard();
+      void refreshLiveLeaderboard(false);
+    };
+  });
   $("fpRange").oninput = (e) => {
     if (Number.isFinite(realAudio.duration) && realAudio.duration > 0) {
       realAudio.currentTime = (realAudio.duration * Number(e.target.value)) / 100;
@@ -2806,11 +3083,34 @@
     if (state.activeTab === "rank") void refreshLiveLeaderboard(false);
   });
   window.addEventListener("online", () => {
-    if (state.isTelegram && hasTelegramInitData) void loadDashboard();
+    state.tracksOffline = false;
+    renderTracks();
+    if (state.isTelegram && hasTelegramInitData) {
+      void loadDashboard();
+      if (state.activeTab === "tracks") void loadSection("tracks", true);
+    }
+  });
+  window.addEventListener("offline", () => {
+    if (state.tracks.length) {
+      cacheTrackMetadata(state.tracks);
+      state.tracksOffline = true;
+      renderTracks();
+    } else if (restoreTracksMetadataCache()) {
+      state.tracksOffline = true;
+      renderTracks();
+    }
   });
 
   // Boot immediately
   restoreBootstrapCache();
+  if (!navigator.onLine) {
+    if (!state.tracks.length) restoreTracksMetadataCache();
+    if (state.tracks.length) state.tracksOffline = true;
+  }
+  try {
+    const savedQueue = JSON.parse(store.get(PLAYER_QUEUE_KEY) || "[]");
+    if (Array.isArray(savedQueue)) state.playbackQueueIds = savedQueue.map(String).slice(0, 100);
+  } catch (_) {}
   applyTheme(state.theme, true);
   applyLanguage();
   setInterval(renderGiftCountdown, 1000);
