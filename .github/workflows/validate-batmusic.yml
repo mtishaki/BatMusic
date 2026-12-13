@@ -6,6 +6,7 @@ on:
     paths:
       - "supabase/functions/bat-telegram-bot/**"
       - "supabase/functions/bat-ai/**"
+      - "supabase/migrations/**"
       - "telegram-miniapp/**"
       - ".github/workflows/validate-batmusic.yml"
   pull_request:
@@ -34,7 +35,21 @@ jobs:
         uses: denoland/setup-deno@v2
         with:
           deno-version: v2.x
-      - name: Type-check Edge Function
+      - name: Type-check Edge Functions
         run: |
           deno check supabase/functions/bat-telegram-bot/index.ts
           deno check supabase/functions/bat-ai/index.ts
+      - name: Smoke-test deployed BatAI authentication
+        env:
+          BAT_AI_URL: https://cszihnndxnqfkcuynero.supabase.co/functions/v1/bat-ai
+        run: |
+          curl --fail --silent --show-error "$BAT_AI_URL" | grep -q '"ok":true'
+          status=$(curl --silent --show-error --output /tmp/bat-ai-unauthorized.json --write-out "%{http_code}" --request POST "$BAT_AI_URL" --header "Content-Type: application/json" --data '{"prompt":"unauthorized smoke test"}')
+          if [ "$status" != "401" ]; then
+            cat /tmp/bat-ai-unauthorized.json
+            echo "Expected unauthenticated BatAI POST to return 401; received $status"
+            exit 1
+          fi
+      - name: Smoke-test published Mini App
+        run: |
+          curl --fail --silent --show-error --location "https://mtishaki.github.io/BatMusic/telegram-miniapp/" | grep -q "BatMusic — Telegram Mini App"
