@@ -970,6 +970,31 @@ function splitEscapedLyrics(value: string, maxLength = 3000): string[] {
   return chunks;
 }
 
+function googleLyricsSearchUrl(query: string): string {
+  const cleanQuery = query.trim().slice(0, 180) || "song lyrics";
+  const search = cleanQuery + ' (lyrics OR "متن آهنگ" OR "متن ترانه")';
+  return "https://www.google.com/search?q=" + encodeURIComponent(search);
+}
+async function sendLyricsGoogleFallback(
+  chat: number, u: User, query: string, replyToMessageId?: number,
+): Promise<void> {
+  const cleanQuery = query.trim().slice(0, 180);
+  if (!cleanQuery) {
+    await say(chat, t(u, {
+      fa: "متن آهنگ پیدا نشد. لطفاً نام آهنگ یا خواننده را بفرست تا لینک جست‌وجوی دقیق بسازم.",
+      en: "Lyrics were not found. Please send the song title or artist so I can create a precise search link.",
+    }), undefined, replyToMessageId);
+    return;
+  }
+  await say(chat, t(u, {
+    fa: "🎵 متن آهنگ در منابع متصل BatMusic پیدا نشد. از دکمه زیر برای جست‌وجوی آن در گوگل استفاده کن:",
+    en: "🎵 BatMusic could not find the lyrics in its connected sources. Use the button below to search Google:",
+  }), [[{
+    text: "🔎 جست‌وجوی متن در گوگل",
+    url: googleLyricsSearchUrl(cleanQuery),
+  }]], replyToMessageId);
+}
+
 async function lyrics(chat: number, u: User, query: string, replyToMessageId?: number): Promise<void> {
   if (!query) {
     await say(chat, t(u, { fa: "مثال: /lyrics نام آهنگ - نام خواننده", en: "Example: /lyrics Track name - Artist" }));
@@ -1014,10 +1039,8 @@ async function lyrics(chat: number, u: User, query: string, replyToMessageId?: n
   }
 
   if (!lyricsText) {
-    await say(chat, t(u, {
-      fa: "🎵 متن تأییدشده و دارای مجوز این آهنگ هنوز در آرشیو BatMusic ثبت نشده است.",
-      en: "🎵 Verified, rights-cleared lyrics for this track are not in the BatMusic archive yet.",
-    }), undefined, replyToMessageId);
+    const googleQuery = [foundTitle, foundArtist].filter(Boolean).join(" - ") || query;
+    await sendLyricsGoogleFallback(chat, u, googleQuery, replyToMessageId);
     return;
   }
 
