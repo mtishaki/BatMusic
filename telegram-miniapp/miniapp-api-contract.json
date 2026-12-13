@@ -9,7 +9,8 @@
         "miniapp_action": "bootstrap",
         "init_data": "<tg.initData>",
         "lang": "fa|en"
-      }
+      },
+      "notes": "Returns {ok:false, reason:'not_linked', linked:false} for users without an account: a normal state, not an error."
     },
     "link_account": {
       "request": {
@@ -34,6 +35,13 @@
       "request": {
         "miniapp_action": "leaderboard",
         "init_data": "<tg.initData>"
+      },
+      "response": {
+        "ok": true,
+        "leaderboard": "[{id,username,display_name,avatar_url,level,xp_total,is_vip,rank,...}]",
+        "total_players": 0,
+        "my_rank": "number|null",
+        "updated_at": "ISO-8601"
       }
     },
     "shop": {
@@ -45,13 +53,6 @@
     "buy_shop_item": {
       "request": {
         "miniapp_action": "buy_shop_item",
-        "init_data": "<tg.initData>",
-        "item_id": "<id>"
-      }
-    },
-    "sell_shop_item": {
-      "request": {
-        "miniapp_action": "sell_shop_item",
         "init_data": "<tg.initData>",
         "item_id": "<id>"
       }
@@ -157,5 +158,13 @@
         "init_data": "<tg.initData>"
       }
     }
+  },
+  "not_implemented_on_server": [
+    "sell_shop_item"
+  ],
+  "errors": {
+    "401 invalid_or_expired_init_data": "initData older than 24h or invalid",
+    "429 rate_limited": "30 requests / 60s per Telegram user",
+    "503 temporarily_unavailable": "transient server failure"
   }
 }
