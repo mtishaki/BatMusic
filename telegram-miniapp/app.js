@@ -935,7 +935,7 @@
     renderGiftCountdown();
 
     // Direct Connect Card on Home (shown cleanly if in Telegram & not yet linked)
-    const showConnect = state.isTelegram && state.hasTelegramInitData && state.booted && !state.isLinked && !state.sessionExpired;
+    const showConnect = state.isTelegram && state.booted && !state.isLinked && !state.sessionExpired;
     $("accountConnectCard").classList.toggle("hidden", !showConnect);
     $("connectAccountBtn").classList.toggle("hidden", !showConnect);
     $("heroCard").classList.toggle("is-loading", state.isTelegram && state.hasTelegramInitData && !state.booted);
