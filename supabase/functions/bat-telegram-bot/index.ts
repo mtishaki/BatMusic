@@ -256,6 +256,46 @@ async function recordTelegramBotUser(
         updated_at: new Date().toISOString(),
       }),
     });
+
+    // Notify the admin once, when a Telegram account first appears in a private bot chat.
+    if (chatType === "private") {
+      const claimed = await db("telegram_bot_join_alerts?on_conflict=telegram_user_id", {
+        method: "POST",
+        headers: { Prefer: "resolution=ignore-duplicates,return=representation" },
+        body: JSON.stringify({ telegram_user_id: u.id }),
+      });
+      const newAlert = Array.isArray(claimed) && claimed.length > 0;
+      let pending = newAlert;
+      if (!newAlert) {
+        const rows = await db("telegram_bot_join_alerts?select=telegram_user_id,notification_sent_at&telegram_user_id=eq." + u.id + "&limit=1");
+        pending = Array.isArray(rows) && isObj(rows[0]) && !rows[0].notification_sent_at;
+      }
+      if (pending) {
+        const username = str(u.username, 64);
+        const displayName = [str(u.first_name, 128), str(u.last_name, 128)].filter(Boolean).join(" ");
+        const usernameLine = username
+          ? "\\n🔗 نام کاربری: <a href=\"https://t.me/" + encodeURIComponent(username) + "\">@" + esc(username) + "</a>"
+          : "\\n🔗 نام کاربری: ندارد";
+        const alertText =
+          "🦇 <b>عضو جدید BatMusic Bot</b>\\n\\n" +
+          "👤 نام: <b>" + esc(displayName || "بدون نام") + "</b>" +
+          usernameLine + "\\n🆔 شناسه تلگرام: <code>" + u.id + "</code>" +
+          "\\n🌐 زبان: " + esc(str(u.language_code, 16) || "نامشخص") +
+          "\\n🕒 زمان: " + new Date().toISOString();
+        try {
+          await say(BROADCAST_ADMIN_ID, alertText);
+          await db("telegram_bot_join_alerts?telegram_user_id=eq." + u.id, {
+            method: "PATCH",
+            body: JSON.stringify({ notification_sent_at: new Date().toISOString() }),
+          });
+        } catch (notifyError) {
+          console.error("[bat-telegram-bot] admin_join_notification_failed", {
+            telegramUserId: u.id,
+            code: notifyError instanceof Error ? notifyError.message : "unknown",
+          });
+        }
+      }
+    }
   } catch {
     // User analytics must never block the membership gate or existing bot commands.
     console.error("[bat-telegram-bot] user_registry_write_failed", { telegramUserId: u.id });
@@ -317,6 +357,36 @@ async function say(chat: number, text: string, keyboard?: unknown[][], replyToMe
     p.allow_sending_without_reply = true;
   }
   await tg("sendMessage", p);
+}
+async function sendMyketAndPin(chat: number, text: string): Promise<void> {
+  const sent = await tg("sendMessage", {
+    chat_id: chat,
+    text,
+    parse_mode: "HTML",
+    disable_web_page_preview: true,
+    reply_markup: {
+      inline_keyboard: [[{
+        text: "📥 دانلود BatMusic از مایکت",
+        url: "https://myket.ir/app/com.companyname.batmusic",
+      }]],
+    },
+  });
+  const messageId = isObj(sent) ? num(sent.message_id) : 0;
+  if (messageId > 0) {
+    try {
+      await tg("pinChatMessage", {
+        chat_id: chat,
+        message_id: messageId,
+        disable_notification: true,
+      });
+    } catch (error) {
+      console.error("[bat-telegram-bot] myket_message_pin_failed", {
+        chatId: chat,
+        messageId,
+        code: error instanceof Error ? error.message.slice(0, 80) : "unknown",
+      });
+    }
+  }
 }
 async function configureMiniAppMenuButton(chat: number): Promise<void> {
   try {
@@ -490,8 +560,12 @@ async function start(chat: number, u?: User, showLangPicker = true): Promise<voi
   if (u && chat === u.id) {
     await configureMiniAppMenuButton(chat);
     await sayWithMainReplyKeyboard(chat, welcomeText);
+    await sendMyketAndPin(chat, "📥 <b>نسخه اندروید BatMusic را از مایکت دریافت کن:</b>");
   }
-  else await say(chat, welcomeText);
+  else {
+    await say(chat, welcomeText);
+    await sendMyketAndPin(chat, "📥 <b>دانلود برنامه BatMusic:</b>");
+  }
 }
 async function setLangCommand(chat: number, u: User, arg: string): Promise<void> {
   const parsed = normalizeLang(arg);
@@ -1288,6 +1362,28 @@ function isReplyToBatMusicBot(message: Message): boolean {
   return sender?.is_bot === true && (sender.username || "").toLowerCase() === "batmusic_bot";
 }
 
+async function aiGroupMusicReply(chat: number, u: User, prompt: string): Promise<void> {
+  const userId = await linked(u.id);
+  if (!userId) {
+    await say(chat, "برای پاسخ هوشمند، ابتدا حساب BatMusic را در گفت‌وگوی خصوصی به ربات متصل کن.");
+    return;
+  }
+  const compactPrompt = prompt.trim().slice(0, 350);
+  if (!compactPrompt) return;
+  const result = await callFunction("bat-ai", {
+    actor_id: "telegram:" + u.id,
+    prompt: compactPrompt,
+    max_tokens: 96,
+    provider: "openrouter",
+    model: "openrouter/free",
+    system: "You are BatMusic group music assistant. Answer only about the referenced music/audio, in at most one short sentence. If the question is unrelated to music, politely say you only answer music questions. Be concise.",
+  });
+  const choices = isObj(result) && Array.isArray(result.choices) ? result.choices : [];
+  const first = choices[0];
+  const content = isObj(first) && isObj(first.message) ? str(first.message.content, 650) : "";
+  await say(chat, content || "فعلاً نتونستم درباره این آهنگ پاسخ بدم.");
+}
+
 async function ai(chat: number, u: User, prompt: string): Promise<void> {
   const id = await needLink(chat, u);
   if (!id) return;
@@ -1622,6 +1718,171 @@ async function textCommand(chat: number, chatType: string, u: User, text: string
       await say(chat, t(u, { fa: "دستور ناشناس است. /help را بفرست.", en: "Unknown command. Send /help." }));
   }
 }
+
+const BROADCAST_ADMIN_ID = 6843837360;
+async function handleAdminBroadcast(chatId: number, senderId: number, rawText: string): Promise<boolean> {
+  if (senderId !== BROADCAST_ADMIN_ID || chatId !== senderId) return false;
+  const text = rawText.trim();
+  const createMatch = text.match(/^\/broadcast(?:@\w+)?\s+([\s\S]+)$/i);
+  const confirmMatch = text.match(/^\/broadcast_confirm(?:@\w+)?\s+([0-9a-f-]{36})$/i);
+  const cancelMatch = text.match(/^\/broadcast_cancel(?:@\w+)?\s+([0-9a-f-]{36})$/i);
+
+  if (createMatch) {
+    const messageText = createMatch[1].trim();
+    if (!messageText || messageText.length > 4096) {
+      await say(chatId, "متن پیام باید بین ۱ تا ۴۰۹۶ کاراکتر باشد.");
+      return true;
+    }
+    const targetCount = await dbCount("telegram_bot_users?select=telegram_user_id&last_chat_type=eq.private");
+    if (targetCount < 1) {
+      await say(chatId, "هنوز هیچ کاربر چت خصوصی برای ارسال ثبت نشده است.");
+      return true;
+    }
+    const inserted = await db("telegram_broadcast_campaigns", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        created_by: senderId,
+        message_text: messageText,
+        target_count: targetCount,
+        status: "pending",
+      }),
+    });
+    const campaign = Array.isArray(inserted) && isObj(inserted[0]) ? inserted[0] : null;
+    const campaignId = campaign ? str(campaign.id, 36) : "";
+    if (!campaignId) throw new Error("broadcast_campaign_create_failed");
+    await say(chatId,
+      "🦇 <b>پیش‌نمایش پیام همگانی</b>\n\n" + esc(messageText) +
+      "\n\n👥 مخاطبان فعلی: <b>" + targetCount + "</b>" +
+      "\n🆔 شناسه: <code>" + esc(campaignId) + "</code>" +
+      "\n\nبرای تأیید ارسال، دستور زیر را بفرست:\n<code>/broadcast_confirm " + esc(campaignId) +
+      "</code>\nبرای لغو: <code>/broadcast_cancel " + esc(campaignId) + "</code>");
+    return true;
+  }
+
+  if (cancelMatch) {
+    const campaignId = cancelMatch[1];
+    const rows = await db("telegram_broadcast_campaigns?id=eq." + campaignId +
+      "&created_by=eq." + senderId + "&status=eq.pending", {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ status: "cancelled" }),
+      });
+    await say(chatId, Array.isArray(rows) && rows.length
+      ? "✅ کمپین ارسال لغو شد."
+      : "این کمپین پیدا نشد یا قبلاً وارد مرحله ارسال شده است.");
+    return true;
+  }
+
+  if (confirmMatch) {
+    const campaignId = confirmMatch[1];
+    const claimed = await db("telegram_broadcast_campaigns?id=eq." + campaignId +
+      "&created_by=eq." + senderId + "&status=eq.pending&select=id,message_text", {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ status: "sending" }),
+      });
+    const campaign = Array.isArray(claimed) && isObj(claimed[0]) ? claimed[0] : null;
+    if (!campaign) {
+      await say(chatId, "این کمپین معتبر نیست، قبلاً تأیید شده یا لغو شده است.");
+      return true;
+    }
+    const messageText = str(campaign.message_text, 4096);
+    try {
+      const recipients = await dbAll(
+        "telegram_bot_users?select=telegram_user_id&last_chat_type=eq.private&order=telegram_user_id.asc",
+        1000,
+      );
+      if (recipients.length > 500) {
+        await db("telegram_broadcast_campaigns?id=eq." + campaignId, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "failed" }),
+        });
+        await say(chatId, "برای ایمنی، هر نوبت حداکثر ۵۰۰ مخاطب پشتیبانی می‌شود. کمپین لغو شد؛ باید ارسال دسته‌ای اضافه شود.");
+        return true;
+      }
+      let sent = 0;
+      let failed = 0;
+      for (const recipient of recipients) {
+        if (!isObj(recipient)) continue;
+        const recipientId = num(recipient.telegram_user_id);
+        if (!Number.isSafeInteger(recipientId) || recipientId <= 0) continue;
+        let status = "failed";
+        let errorCode = "telegram_send_failed";
+        try {
+          const responseTelegram = await fetchTimeout(API + "/sendMessage", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: recipientId,
+              text: messageText,
+              disable_web_page_preview: true,
+            }),
+          }, 12000);
+          const result = await responseTelegram.json().catch(() => null);
+          if (responseTelegram.ok && isObj(result) && result.ok === true) {
+            status = "sent";
+            errorCode = "";
+          } else {
+            const description = isObj(result) ? str(result.description, 120) : "";
+            errorCode = responseTelegram.status === 403 ? "blocked_or_forbidden" :
+              responseTelegram.status === 429 ? "rate_limited" :
+              "telegram_http_" + responseTelegram.status;
+            if (description.toLowerCase().includes("blocked")) errorCode = "blocked_by_user";
+          }
+        } catch {
+          errorCode = "network_error";
+        }
+        if (status === "sent") sent++; else failed++;
+        try {
+          await db("telegram_broadcast_deliveries?on_conflict=campaign_id,telegram_user_id", {
+            method: "POST",
+            headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+            body: JSON.stringify({
+              campaign_id: campaignId,
+              telegram_user_id: recipientId,
+              status,
+              error_code: errorCode || null,
+            }),
+          });
+        } catch {
+          console.error("[bat-telegram-bot] broadcast_delivery_log_failed", { campaignId, recipientId });
+        }
+        await sleep(45);
+      }
+      await db("telegram_broadcast_campaigns?id=eq." + campaignId, {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "completed",
+          target_count: recipients.length,
+          success_count: sent,
+          failed_count: failed,
+          completed_at: new Date().toISOString(),
+        }),
+      });
+      await say(chatId,
+        "✅ <b>ارسال همگانی به پایان رسید.</b>\n\n" +
+        "👥 مخاطبان: " + recipients.length +
+        "\n✅ موفق: " + sent +
+        "\n❌ ناموفق: " + failed +
+        "\n🆔 کمپین: <code>" + esc(campaignId) + "</code>");
+    } catch (error) {
+      await db("telegram_broadcast_campaigns?id=eq." + campaignId, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "failed" }),
+      }).catch(() => undefined);
+      console.error("[bat-telegram-bot] broadcast_failed", { campaignId, code: error instanceof Error ? error.message : "unknown" });
+      await say(chatId, "ارسال کامل نشد و کمپین با وضعیت ناموفق ثبت شد. برای جلوگیری از پیام تکراری، آن را دوباره تأیید نکن.");
+    }
+    return true;
+  }
+  if (/^\/broadcast(?:@\w+)?(?:\s|$)/i.test(text)) {
+    await say(chatId, "دستورها:\n<code>/broadcast متن پیام</code>\n<code>/broadcast_confirm شناسه</code>\n<code>/broadcast_cancel شناسه</code>");
+    return true;
+  }
+  return false;
+}
+
 async function updateHandler(update: Update): Promise<void> {
   try {
     if (update.callback_query) {
@@ -1630,6 +1891,25 @@ async function updateHandler(update: Update): Promise<void> {
       await answer(c.id);
       if (!chat) return;
       const callbackChat = c.message?.chat;
+      const data = str(c.data, 100);
+
+      // The membership button is the only callback allowed to run before the gate.
+      if (data === "membership:check") {
+        const membership = await checkRequiredMembership(c.from.id);
+        await recordTelegramBotUser(c.from, callbackChat?.type || "private", membership);
+        if (!membership.ok) {
+          await sendMembershipPrompt(chat, c.from, membership.unavailable);
+          return;
+        }
+        await ensureAutomaticTelegramAccount(chat, callbackChat?.type || "private", c.from);
+        await say(chat, t(c.from, {
+          fa: "✅ عضویت هر دو کانال تأیید شد. حالا می‌توانی از تمام امکانات ربات استفاده کنی.",
+          en: "✅ Membership in both channels is verified. You can now use all bot features.",
+        }));
+        await start(chat, c.from, true);
+        return;
+      }
+
       const membership = await checkRequiredMembership(c.from.id);
       await recordTelegramBotUser(c.from, callbackChat?.type || "private", membership);
       if (!membership.ok) {
@@ -1637,7 +1917,6 @@ async function updateHandler(update: Update): Promise<void> {
         return;
       }
       await ensureAutomaticTelegramAccount(chat, callbackChat?.type || "private", c.from);
-      const data = str(c.data, 100);
       if (data === "keyboard:show") {
         if (callbackChat?.type === "private" && callbackChat.id === c.from.id) {
           await sayWithMainReplyKeyboard(chat, "⌨️ کیبورد دائمی پایین صفحه دوباره فعال شد.");
@@ -1704,10 +1983,40 @@ async function updateHandler(update: Update): Promise<void> {
     const m = update.message;
     if (!m?.from) return;
     const incomingText = m.text || m.caption || "";
-    // Enforce channel membership only when the user explicitly replies to BatMusic.
-    // Ordinary group messages must never trigger membership checks or join prompts.
+    if (m.chat.type === "group" || m.chat.type === "supergroup") {
+      const doc = m.document;
+      const isAudioDocument = Boolean(doc && (
+        str(doc.mime_type, 80).toLowerCase().startsWith("audio/") ||
+        /\\.(mp3|m4a|aac|ogg|opus|flac|wav|wma)$/i.test(str(doc.file_name, 180))
+      ));
+      if (m.audio || m.voice || isAudioDocument) {
+        await ensureAutomaticTelegramAccount(m.chat.id, m.chat.type, m.from, incomingText);
+        await saveAudio(m.chat.id, m.from, m);
+        return;
+      }
+      const replied = m.reply_to_message;
+      const repliedDoc = replied?.document;
+      const repliedAudio = Boolean(replied && (
+        replied.audio || replied.voice || (repliedDoc && (
+          str(repliedDoc.mime_type, 80).toLowerCase().startsWith("audio/") ||
+          /\\.(mp3|m4a|aac|ogg|opus|flac|wav|wma)$/i.test(str(repliedDoc.file_name, 180))
+        ))
+      ));
+      if (incomingText.trim() && isReplyToBatMusicBot(m) && repliedAudio) {
+        await aiGroupMusicReply(m.chat.id, m.from, incomingText);
+      }
+      return;
+    }
+    if (m.chat.type === "private" && m.chat.id === m.from.id &&
+        m.from.id === BROADCAST_ADMIN_ID &&
+        await handleAdminBroadcast(m.chat.id, m.from.id, incomingText)) return;
+    // Every private-chat interaction (commands, buttons via callbacks, text and media)
+    // requires current membership in both channels. Group traffic is left unchanged,
+    // except direct replies to the bot which retain the existing gate.
     const isBotReply = isReplyToBatMusicBot(m);
-    if (isBotReply) {
+    const isPrivateBotChat = m.chat.type === "private" && m.chat.id === m.from.id;
+    const isBotCommand = incomingText.trim().startsWith("/");
+    if (isPrivateBotChat || isBotReply || isBotCommand) {
       const membership = await checkRequiredMembership(m.from.id);
       await recordTelegramBotUser(m.from, m.chat.type, membership);
       if (!membership.ok) {
@@ -2028,6 +2337,14 @@ async function miniAppBuyShopItem(telegramUserId: number, body: Obj): Promise<Ob
   const result=await rpc("purchase_shop_item_atomic",{p_user_id:userId,p_item_id:itemId});
   return isObj(result)?result:{ok:false,reason:"purchase_failed"};
 }
+async function miniAppSellShopItem(telegramUserId: number, body: Obj): Promise<Obj> {
+  const userId = await linked(telegramUserId);
+  if (!userId) return { ok: false, reason: "not_linked" };
+  const itemId = str(body.item_id || body.id, 128);
+  if (!itemId) return { ok: false, reason: "item_id_required" };
+  const result = await rpc("sell_shop_item_atomic", { p_user_id: userId, p_item_id: itemId });
+  return isObj(result) ? result : { ok: false, reason: "sale_failed" };
+}
 async function miniAppClaimQuest(telegramUserId:number):Promise<Obj>{
   const userId=await linked(telegramUserId); if(!userId) return {ok:false,reason:"not_linked"};
   const result=await rpc("claim_daily_combo_quest",{p_user_id:userId});
@@ -2160,16 +2477,22 @@ async function miniAppShop(telegramUserId:number, knownUserId?:string):Promise<O
   const [rows,inventory,legacy]=await Promise.all([
     db("shop_items?select=id,category,title_fa,title_en,subtitle_fa,subtitle_en,xp_price,accent_hex,secondary_hex,surface_tint_hex,asset_file,remote_url,tags_fa,tags_en,rarity_fa,rarity_en,is_featured,premium_days,plan_code&order=category.asc&limit=100"),
     db("user_inventory?select=item_id,item_type,expires_at&user_id=eq."+encodeURIComponent(userId)),
-    db("user_shop_inventory?select=item_id&user_id=eq."+encodeURIComponent(userId)),
+    db("user_shop_inventory?select=item_id,xp_paid&user_id=eq."+encodeURIComponent(userId)),
   ]);
   const owned=new Set([
     ...(Array.isArray(inventory)?inventory:[]).filter(isObj).filter(x=>!x.expires_at||Date.parse(str(x.expires_at))>Date.now()).map(x=>str(x.item_id,128)),
     ...(Array.isArray(legacy)?legacy:[]).filter(isObj).map(x=>str(x.item_id,128)),
   ]);
+  const paidByItem=new Map((Array.isArray(legacy)?legacy:[]).filter(isObj).map(x=>[str(x.item_id,128),num(x.xp_paid)]));
   const shop=(Array.isArray(rows)?rows:[]).filter(isObj).map(item=>{
     const raw=str(item.category,24).toLowerCase();
     const category=raw==="premium"?"vip":raw==="icon"||raw==="frame"?"badge":raw==="banner"?"theme":raw;
-    return {...item,id:item.id,category,raw_category:raw,icon:category==="vip"?"👑":category==="theme"?"🖼️":"🛡️",owned:owned.has(str(item.id,128)),desc_fa:str(item.subtitle_fa,500),desc_en:str(item.subtitle_en,500)};
+    const isOwned=owned.has(str(item.id,128));
+    const sellable=isOwned&&category!=="vip";
+    const paid=paidByItem.has(str(item.id,128))?paidByItem.get(str(item.id,128)):num(item.xp_price);
+    return {...item,id:item.id,category,raw_category:raw,icon:category==="vip"?"👑":category==="theme"?"🖼️":"🛡️",
+      owned:isOwned,sellable,sell_price:sellable?Math.floor(Math.max(0,paid)*0.5):0,
+      desc_fa:str(item.subtitle_fa,500),desc_en:str(item.subtitle_en,500)};
   });
   return {ok:true,shop,owned_themes:["violet",...shop.filter(x=>x.category==="theme"&&x.owned).map(x=>str(x.id,128))],owned_badges:shop.filter(x=>x.category==="badge"&&x.owned).map(x=>str(x.id,128))};
 }
@@ -2291,6 +2614,7 @@ async function handleMiniAppRequest(body: Obj): Promise<Response> {
       case "ask_ai": {const uid=await linked(telegramUser.id);if(!uid)return response({ok:false,reason:"not_linked"});return response(await miniAppAskAi(uid,body));}
       case "get_lyrics": {const uid=await linked(telegramUser.id);if(!uid)return response({ok:false,reason:"not_linked"});return response(await miniAppGetLyrics(uid,body));}
       case "buy_shop_item": return response(await miniAppBuyShopItem(telegramUser.id,body));
+      case "sell_shop_item": return response(await miniAppSellShopItem(telegramUser.id,body));
       case "equip_item": return response(await miniAppEquipItem(telegramUser.id,body));
       case "update_settings": return response(await miniAppUpdateSettings(telegramUser.id,body));
       case "xp_history": return response(await miniAppXpHistory(telegramUser.id));
