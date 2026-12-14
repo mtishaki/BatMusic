@@ -58,6 +58,20 @@
         "item_id": "<id>"
       }
     },
+    "sell_shop_item": {
+      "request": {
+        "miniapp_action": "sell_shop_item",
+        "init_data": "<tg.initData>",
+        "item_id": "<id>"
+      },
+      "response": {
+        "ok": true,
+        "xp_refunded": 0,
+        "xp_balance": 0,
+        "xp_total": 0
+      },
+      "notes": "Permanent non-VIP items return 50% of their recorded purchase price to spendable XP; lifetime XP and rank do not decrease."
+    },
     "equip_item": {
       "request": {
         "miniapp_action": "equip_item",
@@ -160,9 +174,6 @@
       }
     }
   },
-  "not_implemented_on_server": [
-    "sell_shop_item"
-  ],
   "errors": {
     "401 invalid_or_expired_init_data": "initData older than 24h or invalid",
     "429 rate_limited": "30 requests / 60s per Telegram user",
