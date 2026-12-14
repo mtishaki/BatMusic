@@ -531,7 +531,7 @@ async function needLink(chat: number, u: User): Promise<string | null> {
 }
 async function profile(id: string): Promise<Obj | null> {
   const rows = await db(
-    "profiles?select=id,username,display_name,email,xp_total,xp_balance,xp,level,is_vip,subscription_type,subscription_expires_at,vip_plan,vip_expires_at,equipped_theme,equipped_badge,referred_by&id=eq." +
+    "profiles?select=id,username,display_name,email,avatar_url,header_url,followers_count,following_count,xp_total,xp_balance,xp,level,is_vip,subscription_type,subscription_expires_at,vip_plan,vip_expires_at,equipped_theme,equipped_badge,referred_by&id=eq." +
       encodeURIComponent(id) +
       "&limit=1",
   );
@@ -2505,7 +2505,7 @@ async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string, re
   const periodTotals=new Map<string,number>();
   if(period==="all"){
     // Keep the all-time query, ordering and 1000-player cap unchanged.
-    const rows=await db("profiles?select=id,username,display_name,avatar_url,level,xp_total,xp,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000");
+    const rows=await db("profiles?select=id,username,display_name,avatar_url,level,xp_total,xp,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&order=xp_total.desc.nullslast,id.asc&limit=1000");
     profileRows=Array.isArray(rows)?rows.filter(isObj):[];
   }else{
     const totals=await dbAll("xp_leaderboard_periods?select=user_id,xp_total&period=eq."+period+"&order=xp_total.desc,user_id.asc");
