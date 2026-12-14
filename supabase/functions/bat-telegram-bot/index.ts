@@ -2489,7 +2489,7 @@ async function miniAppShop(telegramUserId:number, knownUserId?:string):Promise<O
     const category=raw==="premium"?"vip":raw==="icon"||raw==="frame"?"badge":raw==="banner"?"theme":raw;
     const isOwned=owned.has(str(item.id,128));
     const sellable=isOwned&&category!=="vip";
-    const paid=paidByItem.has(str(item.id,128))?paidByItem.get(str(item.id,128)):num(item.xp_price);
+    const paid=paidByItem.get(str(item.id,128)) ?? num(item.xp_price);
     return {...item,id:item.id,category,raw_category:raw,icon:category==="vip"?"👑":category==="theme"?"🖼️":"🛡️",
       owned:isOwned,sellable,sell_price:sellable?Math.floor(Math.max(0,paid)*0.5):0,
       desc_fa:str(item.subtitle_fa,500),desc_en:str(item.subtitle_en,500)};
