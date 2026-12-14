@@ -2218,8 +2218,9 @@ async function miniAppBootstrap(telegramUser: VerifiedMiniAppUser): Promise<Obj>
   const quests = Array.isArray(questRows) && isObj(questRows[0]) ? questRows[0] : {
     gift_done: dailyClaimed, ai_or_lyrics_done:false, track_done:false, combo_claimed:false,
   };
-  const myRank = num(rankCount) + 1;
   const setting = Array.isArray(settingsRows) && isObj(settingsRows[0]) ? settingsRows[0] : {};
+  // A hidden profile must not show a public rank on the home dashboard.
+  const myRank = setting.leaderboard_visibility === false ? 0 : num(rankCount) + 1;
   const xpTotal = num(p.xp_total, num(p.xp));
   const xpBalance = num(p.xp_balance, xpTotal);
   const profileData = {
