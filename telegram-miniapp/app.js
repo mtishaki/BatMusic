@@ -868,6 +868,35 @@
     $("userName").textContent = displayName;
     $("userHandle").textContent = username;
     $("avatarInitial").textContent = (displayName[0] || "B").toUpperCase();
+    const avatarImage = $("avatarImage");
+    const avatarUrl = String(p.avatar_url || "").trim();
+    const safeAvatar = /^https:\/\/[^\s"'<>]+$/i.test(avatarUrl) ||
+      (avatarUrl.length <= 350000 && /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/i.test(avatarUrl));
+    if (safeAvatar) {
+      if (avatarImage.dataset.src !== avatarUrl) {
+        avatarImage.dataset.src = avatarUrl;
+        avatarImage.onload = () => {
+          avatarImage.classList.remove("hidden");
+          $("avatarInitial").classList.add("hidden");
+        };
+        avatarImage.onerror = () => {
+          avatarImage.classList.add("hidden");
+          $("avatarInitial").classList.remove("hidden");
+          avatarImage.removeAttribute("src");
+          avatarImage.dataset.src = "";
+        };
+        avatarImage.src = avatarUrl;
+      }
+      if (avatarImage.complete && avatarImage.naturalWidth > 0) {
+        avatarImage.classList.remove("hidden");
+        $("avatarInitial").classList.add("hidden");
+      }
+    } else {
+      avatarImage.classList.add("hidden");
+      $("avatarInitial").classList.remove("hidden");
+      avatarImage.removeAttribute("src");
+      avatarImage.dataset.src = "";
+    }
     $("userLevel").textContent = String(level);
     $("xpProgressNumbers").textContent = `${fmt(xpInLevel)} / 500 XP`;
     $("xpProgressFill").style.width = `${pct}%`;
@@ -2642,9 +2671,16 @@
 
   // Live leaderboard: polled only while the Top tab is visible (saves data and the server's 30 req/min limit).
   let leaderboardRefreshBusy = false;
+  let leaderboardRefreshPending = false;
   let leaderboardTimer = null;
   async function refreshLiveLeaderboard(showFeedback = false) {
-    if (!state.isTelegram || !hasTelegramInitData || state.sessionExpired || leaderboardRefreshBusy) return;
+    if (!state.isTelegram || !hasTelegramInitData || state.sessionExpired) return;
+    if (leaderboardRefreshBusy) {
+      // If the user changes period or taps refresh during an in-flight request,
+      // run one more request with the latest selected period after this one settles.
+      leaderboardRefreshPending = true;
+      return;
+    }
     if (!showFeedback && (document.hidden || Date.now() < rateLimitedUntil)) return;
     leaderboardRefreshBusy = true;
     if (!state.leaderboard.length) { state.leaderboardLoading = true; renderLeaderboard(); }
@@ -2655,11 +2691,7 @@
         state.leaderboardError = "";
         state.leaderboardUpdatedAt = data.updated_at || new Date().toISOString();
         if (state.profile) {
-          if (data.my_rank) state.profile.my_rank = data.my_rank;
-          else if (state.profile.id) {
-            const mine = state.leaderboard.find((u) => u.id === state.profile.id);
-            if (mine && Number(mine.rank) > 0) state.profile.my_rank = Number(mine.rank);
-          }
+          state.profile.my_rank = Number(data.my_rank) > 0 ? Number(data.my_rank) : null;
         }
         if (showFeedback) showToast(state.lang === "fa" ? "✅ لیدربورد زنده بروزرسانی شد" : "✅ Live leaderboard updated");
       } else {
@@ -2675,6 +2707,10 @@
       renderLeaderboard();
       renderProfileAndStats();
       if (state.isLinked) saveBootstrapCache();
+      if (leaderboardRefreshPending) {
+        leaderboardRefreshPending = false;
+        if (!document.hidden && Date.now() >= rateLimitedUntil) void refreshLiveLeaderboard(false);
+      }
     }
   }
 
