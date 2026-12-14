@@ -266,6 +266,15 @@ body.has-player .app-shell {
   gap: 12px;
 }
 .avatar-wrap { position: relative; flex-shrink: 0; }
+.avatar-image {
+  position: absolute; inset: 0; z-index: 1;
+  width: 56px; height: 56px; object-fit: cover;
+  border-radius: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 24px var(--accent-glow);
+}
+.avatar-wrap.is-vip .avatar-image { border-color: var(--gold); }
+.vip-crown { z-index: 2; }
 .avatar-circle {
   width: 56px; height: 56px;
   border-radius: 18px;
