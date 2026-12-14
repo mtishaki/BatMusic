@@ -1600,7 +1600,7 @@
       fpBadge.textContent = txt;
     } else {
       miniLbl.textContent = state.lang === "fa" ? "🎧 پخش مستقیم ابری · +5 XP" : "🎧 Direct Cloud Stream · +5 XP";
-      fpBadge.textContent = state.lang === "fa" ? "🎧 پخش مستقیم ابری · پس از ۴۵ ثانیه +5 XP دریافت می‌کنی" : "🎧 Direct Cloud Stream · Earn +5 XP after 45s";
+      fpBadge.textContent = state.lang === "fa" ? "🎧 پخش مستقیم ابری · پس از ۶۰ ثانیه +5 XP دریافت می‌کنی" : "🎧 Direct Cloud Stream · Earn +5 XP after 60s";
     }
   }
 
@@ -2583,6 +2583,7 @@
         );
         closeAllModals();
         await loadDashboard();
+        void loadSection("shop", true);
       } else {
         haptic("warning");
         showToast(errText(r));
@@ -2597,10 +2598,10 @@
   const XP_LABELS = {
     fa: { onboarding: "شروع و اتصال حساب", register: "ثبت‌نام", play_track: "پخش آهنگ", ask_ai: "گفتگو با BatAI", get_lyrics: "جست‌وجوی متن آهنگ",
       referral_inviter: "دعوت دوست", cloud_track_saved: "ذخیره آهنگ ابری", maui_listening: "شنیدن در اپ", daily_gift: "هدیه روزانه",
-      daily_combo_quest: "پاداش مأموریت", purchase: "خرید از فروشگاه" },
+      daily_combo_quest: "پاداش مأموریت", purchase: "خرید از فروشگاه", shop_purchase: "خرید از فروشگاه", shop_sell: "فروش آیتم" },
     en: { onboarding: "Onboarding", register: "Registration", play_track: "Played a track", ask_ai: "BatAI chat", get_lyrics: "Lyrics lookup",
       referral_inviter: "Friend invited", cloud_track_saved: "Cloud track saved", maui_listening: "Listening in app", daily_gift: "Daily gift",
-      daily_combo_quest: "Quest bonus", purchase: "Shop purchase" },
+      daily_combo_quest: "Quest bonus", purchase: "Shop purchase", shop_purchase: "Shop purchase", shop_sell: "Item sold" },
   };
   function xpLabel(code) {
     const key = String(code || "");
