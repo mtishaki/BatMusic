@@ -2505,7 +2505,7 @@ async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string, re
   const periodTotals=new Map<string,number>();
   if(period==="all"){
     // Keep the all-time query, ordering and 1000-player cap unchanged.
-    const rows=await db("profiles?select=id,username,display_name,avatar_url,level,xp_total,x,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000");
+    const rows=await db("profiles?select=id,username,display_name,avatar_url,level,xp_total,xp,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&order=xp_total.desc,id.asc&limit=1000");
     profileRows=Array.isArray(rows)?rows.filter(isObj):[];
   }else{
     const totals=await dbAll("xp_leaderboard_periods?select=user_id,xp_total&period=eq."+period+"&order=xp_total.desc,user_id.asc");
@@ -2516,7 +2516,7 @@ async function miniAppLeaderboard(telegramUserId:number, knownUserId?:string, re
     const ids=candidates.map(row=>str(row.user_id,64));
     for(let i=0;i<ids.length;i+=100){
       const chunk=ids.slice(i,i+100);
-      const rows=await db("profiles?select=id,username,display_name,avatar_url,level,xp_total,x,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&id=in."+encodeURIComponent("("+chunk.join(",")+")")+"&limit=100");
+      const rows=await db("profiles?select=id,username,display_name,avatar_url,level,xp_total,xp,is_vip,vip_expires_at,subscription_expires_at,equipped_badge&id=in."+encodeURIComponent("("+chunk.join(",")+")")+"&limit=100");
       if(Array.isArray(rows))profileRows.push(...rows.filter(isObj));
     }
   }
