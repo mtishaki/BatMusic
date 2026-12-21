@@ -1663,7 +1663,7 @@
         updateListenStatusText();
         showToast(`+${xp} XP · ${state.lang === "fa" ? "پاداش شنیدن آهنگ" : "Listening XP"}`);
         haptic("success");
-        await loadDashboard();
+        await Promise.all([loadDashboard(), refreshLiveLeaderboard(false)]);
       } else if (r.duplicate || r.cap_reached) {
         state.listenXpAwardedForTrack = true;
         updateListenStatusText();
@@ -1819,8 +1819,14 @@
 
     try {
       if (!state.isTelegram || !state.hasTelegramInitData) throw new Error("OPEN_FROM_TELEGRAM");
-      // Open the server-side listening session at 0s in parallel with the stream ticket (saves a round trip).
-      void callMiniApi("listening_heartbeat", { track_id: track.id, session_id: state.listenSessionId, elapsed_sec: 0 }).catch(() => {});
+      // Wait until the server confirms the listening session before audio starts.
+      // This prevents the first 15-second heartbeat racing the initial session insert.
+      const sessionStart = await callMiniApi("listening_heartbeat", {
+        track_id: track.id,
+        session_id: state.listenSessionId,
+        elapsed_sec: 0,
+      });
+      if (!sessionStart?.ok) throw new Error(sessionStart?.reason || "LISTENING_SESSION_FAILED");
       const started = await startStream(track, token);
       if (!started) return;
       state.isPlaying = true;
